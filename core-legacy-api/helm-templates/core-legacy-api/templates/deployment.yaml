@@ -75,6 +75,10 @@ spec:
         - name: topology
           configMap:
             name: topology
+        - name: tenants
+          configMap:
+            name: '{{ .Values.SERVICE_NAME }}-tenants'
+            optional: true
         - name: pod-secrets
           projected:
             sources:
@@ -111,6 +115,9 @@ spec:
               readOnly: true
             - name: topology
               mountPath: /etc/topology
+              readOnly: true
+            - name: tenants
+              mountPath: /etc/tenants
               readOnly: true
           args:
             - /app/core-legacy-api
@@ -175,6 +182,10 @@ spec:
               value: '{{ .Values.CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL }}'
             - name: HTTP_BUFFER_HEADER_MAX_SIZE
               value: '{{ .Values.HTTP_BUFFER_HEADER_MAX_SIZE }}'
+            - name: TENANT_FILE
+              value: '{{ .Values.TENANT_FILE }}'
+            - name: TENANT_RELOAD_INTERVAL
+              value: '{{ .Values.TENANT_RELOAD_INTERVAL }}'
           resources:
             requests:
               cpu: '{{ .Values.CPU_REQUEST }}'
