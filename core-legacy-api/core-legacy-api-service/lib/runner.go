@@ -20,6 +20,7 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 )
 
 var (
@@ -85,6 +86,9 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
+	tenantStore := newTenantStore(ctx)
+	registerTenantEndpoints(app, tenantStore)
+
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
 	app.Get("/swagger-ui/swagger.json", func(ctx fiber.Ctx) error {
@@ -119,6 +123,32 @@ func RunService() {
 	registerShutdownHooks()
 
 	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
+}
+
+// newTenantStore loads the tenants file and keeps it current until the service shuts down. The file is optional: without
+// it the service serves an empty tenant list, and a later change to the mount is picked up like any other.
+func newTenantStore(ctx context.Context) *tenant.Store {
+	path := tenant.FilePath()
+	store := tenant.NewStore(path)
+	if _, err := store.Reload(); err != nil {
+		logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", path, err)
+	}
+
+	watchCtx, stopWatching := context.WithCancel(ctx)
+	go store.Watch(watchCtx, tenant.ReloadInterval())
+	shutdownHooks = append(shutdownHooks, func() {
+		logger.Info("Stop the tenants file watcher")
+		stopWatching()
+	})
+
+	return store
+}
+
+func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
+	tenantController := tenant.NewController(store)
+	app.Get("/api/v4/tenant-manager/manage/tenants", tenantController.GetTenants)
+	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+	app.Get("/api/v4/tenant-manager/registration/tenants", tenantController.FindTenantIDByDNS)
 }
 
 func registerShutdownHooks() {

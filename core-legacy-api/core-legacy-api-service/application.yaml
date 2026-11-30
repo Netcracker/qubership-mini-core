@@ -10,3 +10,7 @@ http:
 
 baseline.fetch.properties: tenant.default.id,bss.tenant.default-id
 
+# Tenants served by the read-only tenant-manager API. The environment variables TENANT_FILE and
+# TENANT_RELOAD_INTERVAL override these values, and the file itself is optional.
+tenant.file: /etc/tenants/tenants.json
+tenant.reload.interval: 30s
