@@ -87,8 +87,9 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
-	tenantStore := newTenantStore(ctx)
-	registerTenantEndpoints(app, tenantStore)
+	tenantStore := tenant.NewStore()
+	go tenantStore.Watch(ctx)
+	tenant.NewController(tenantStore).RegisterRoutes(app)
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
@@ -124,28 +125,6 @@ func RunService() {
 	registerShutdownHooks()
 
 	server.StartServer(app, "http.server.bind")
-}
-
-// newTenantStore loads the tenants file and keeps it current until the service shuts down. The file is optional: without
-// it the service serves an empty tenant list, and a later change to the mount is picked up like any other.
-func newTenantStore(ctx context.Context) *tenant.Store {
-	path := tenant.FilePath()
-	store := tenant.NewStore(path)
-	if err := store.Reload(); err != nil {
-		logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", path, err)
-	}
-
-	go store.Watch(ctx, tenant.ReloadInterval())
-
-	return store
-}
-
-func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
-	tenantController := tenant.NewController(store)
-	app.Get("/api/v4/tenant-manager/manage/tenants", tenantController.GetTenants)
-	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
-	app.Get("/api/v4/tenant-manager/registration/tenants", tenantController.FindTenantIDByDNS)
-	app.Get("/api/v4/tenant-manager/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
 }
 
 func registerShutdownHooks() {

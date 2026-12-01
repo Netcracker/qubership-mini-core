@@ -20,27 +20,27 @@ func newLoadedStore(t *testing.T, content string) (*Store, string) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
-	store := NewStore(path)
-	require.NoError(t, store.Reload())
+	store := newStore(path)
+	require.NoError(t, store.reload())
 	return store, path
 }
 
-func TestSnapshotList(t *testing.T) {
+func TestList(t *testing.T) {
 	store, _ := newLoadedStore(t, twoTenants)
 
-	tenants := store.Snapshot().List()
+	tenants := store.List()
 	require.Len(t, tenants, 2)
 	assert.Equal(t, "default", tenants[0].Name)
 	assert.Equal(t, "probe", tenants[1].Name)
 }
 
-func TestSnapshotListOfEmptyStore(t *testing.T) {
-	store := NewStore(filepath.Join(t.TempDir(), "tenants.json"))
+func TestListOfEmptyStore(t *testing.T) {
+	store := newStore(filepath.Join(t.TempDir(), "tenants.json"))
 
-	assert.Equal(t, []Tenant{}, store.Snapshot().List())
+	assert.Equal(t, []Tenant{}, store.List())
 }
 
-func TestSnapshotByExternalID(t *testing.T) {
+func TestByExternalID(t *testing.T) {
 	store, _ := newLoadedStore(t, twoTenants)
 
 	tests := []struct {
@@ -49,7 +49,7 @@ func TestSnapshotByExternalID(t *testing.T) {
 		expected string
 		found    bool
 	}{
-		{name: "canonical uuid", id: "38dd47ab-487f-4521-b74f-795fc41d5de0", expected: "default", found: true},
+		{name: "uuid", id: "38dd47ab-487f-4521-b74f-795fc41d5de0", expected: "default", found: true},
 		{name: "upper case uuid", id: "38DD47AB-487F-4521-B74F-795FC41D5DE0", expected: "default", found: true},
 		{name: "unknown uuid", id: "11111111-1111-1111-1111-111111111111", found: false},
 		{name: "not a uuid", id: "foobar", found: false},
@@ -58,14 +58,14 @@ func TestSnapshotByExternalID(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			tenant, found := store.Snapshot().ByExternalID(test.id)
+			tenant, found := store.ByExternalID(test.id)
 			assert.Equal(t, test.found, found)
 			assert.Equal(t, test.expected, tenant.Name)
 		})
 	}
 }
 
-func TestSnapshotByDNS(t *testing.T) {
+func TestByDNS(t *testing.T) {
 	store, _ := newLoadedStore(t, twoTenants)
 
 	tests := []struct {
@@ -85,7 +85,7 @@ func TestSnapshotByDNS(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			tenant, found := store.Snapshot().ByDNS(test.value)
+			tenant, found := store.ByDNS(test.value)
 			assert.Equal(t, test.found, found)
 			assert.Equal(t, test.expected, tenant.Name)
 		})
@@ -96,9 +96,9 @@ func TestReloadReplacesTheSnapshot(t *testing.T) {
 	store, path := newLoadedStore(t, twoTenants)
 
 	require.NoError(t, os.WriteFile(path, []byte(`[{"name": "only"}]`), 0o600))
-	require.NoError(t, store.Reload())
+	require.NoError(t, store.reload())
 
-	tenants := store.Snapshot().List()
+	tenants := store.List()
 	require.Len(t, tenants, 1)
 	assert.Equal(t, "only", tenants[0].Name)
 }
@@ -107,28 +107,39 @@ func TestReloadLeavesTheSnapshotOnFailure(t *testing.T) {
 	store, path := newLoadedStore(t, twoTenants)
 
 	require.NoError(t, os.WriteFile(path, []byte(`[{"name": `), 0o600))
-	assert.Error(t, store.Reload())
-	assert.Len(t, store.Snapshot().List(), 2)
+	assert.Error(t, store.reload())
+	assert.Len(t, store.List(), 2)
 
 	require.NoError(t, os.Remove(path))
-	assert.Error(t, store.Reload())
-	assert.Len(t, store.Snapshot().List(), 2)
+	assert.Error(t, store.reload())
+	assert.Len(t, store.List(), 2)
 }
 
 func TestSnapshotIsImmutable(t *testing.T) {
 	store, path := newLoadedStore(t, twoTenants)
-	before := store.Snapshot()
+	before := store.List()
 
 	require.NoError(t, os.WriteFile(path, []byte(`[{"name": "only"}]`), 0o600))
-	require.NoError(t, store.Reload())
+	require.NoError(t, store.reload())
 
-	assert.Len(t, before.List(), 2, "a snapshot taken before the swap keeps its tenants")
-	assert.Len(t, store.Snapshot().List(), 1)
+	assert.Len(t, before, 2, "a list taken before the swap keeps its tenants")
+	assert.Len(t, store.List(), 1)
 }
 
-func TestStartupWithMissingFile(t *testing.T) {
-	store := NewStore(filepath.Join(t.TempDir(), "absent.json"))
+func TestReloadMissingFile(t *testing.T) {
+	store := newStore(filepath.Join(t.TempDir(), "absent.json"))
 
-	assert.Error(t, store.Reload())
-	assert.Equal(t, []Tenant{}, store.Snapshot().List())
+	assert.Error(t, store.reload())
+	assert.Equal(t, []Tenant{}, store.List())
+}
+
+func TestLastEntryWinsForADuplicateKey(t *testing.T) {
+	store, _ := newLoadedStore(t, `[
+		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "first"},
+		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "second"}
+	]`)
+
+	tenant, found := store.ByExternalID("38dd47ab-487f-4521-b74f-795fc41d5de0")
+	require.True(t, found)
+	assert.Equal(t, "second", tenant.Name)
 }

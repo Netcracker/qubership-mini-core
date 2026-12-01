@@ -16,7 +16,7 @@
       back to `name` when it is empty, `CREATED` for a new key, `MODIFIED` when `name`, `domainName` or `namespace`
       changed, nothing for an unchanged tenant or a removed one; verify with table-driven tests for each case, including
       a reload with identical content producing no events.
-- [ ] 2.2 Publish the diff from `Reload`, after the snapshot swap, to a subscriber registry the store owns; verify with
+- [ ] 2.2 Publish the diff from the store's reload, after the snapshot swap, to a subscriber registry the store owns; verify with
       a test that a reload publishes exactly the expected events to a registered fake subscriber, and that a reload with
       identical content publishes none.
 

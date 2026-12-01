@@ -38,20 +38,6 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name:    "entry without name is dropped",
-			content: `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}, {"name": "default"}]`,
-			expected: []Tenant{
-				{Name: "default", Status: StatusActive},
-			},
-		},
-		{
-			name:    "entry with empty name is dropped",
-			content: `[{"name": ""}, {"name": "default"}]`,
-			expected: []Tenant{
-				{Name: "default", Status: StatusActive},
-			},
-		},
-		{
 			name:    "entry without externalId is served with an empty value",
 			content: `[{"name": "default", "namespace": "ns"}]`,
 			expected: []Tenant{
@@ -59,51 +45,22 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "repeated externalId keeps the first entry",
+			name:    "entry without name is served as written",
+			content: `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}, {"name": "default"}]`,
+			expected: []Tenant{
+				{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Status: StatusActive},
+				{Name: "default", Status: StatusActive},
+			},
+		},
+		{
+			name: "repeated entries are both served",
 			content: `[
 				{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "first"},
 				{"externalId": "38DD47AB-487F-4521-B74F-795FC41D5DE0", "name": "second"}
 			]`,
 			expected: []Tenant{
-				{
-					ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
-					Name:       "first",
-					Status:     StatusActive,
-				},
-			},
-		},
-		{
-			name: "name colliding with an earlier domainName is dropped",
-			content: `[
-				{"name": "first", "domainName": "api-spec-probe"},
-				{"name": "api-spec-probe"}
-			]`,
-			expected: []Tenant{
-				{
-					Name:       "first",
-					DomainName: "api-spec-probe",
-					Status:     StatusActive,
-				},
-			},
-		},
-		{
-			name: "domainName colliding with an earlier name is dropped",
-			content: `[
-				{"name": "first"},
-				{"name": "second", "domainName": "FIRST"}
-			]`,
-			expected: []Tenant{
-				{Name: "first", Status: StatusActive},
-			},
-		},
-		{
-			name: "duplicate name ignoring case is dropped",
-			content: `[
-				{"name": "first"},
-				{"name": "First"}
-			]`,
-			expected: []Tenant{
-				{Name: "first", Status: StatusActive},
+				{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first", Status: StatusActive},
+				{ExternalID: "38DD47AB-487F-4521-B74F-795FC41D5DE0", Name: "second", Status: StatusActive},
 			},
 		},
 		{
@@ -151,7 +108,7 @@ func TestLoad(t *testing.T) {
 	require.NoError(t, os.WriteFile(path,
 		[]byte(`[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"}]`), 0o600))
 
-	tenants, err := Load(path)
+	tenants, err := load(path)
 	require.NoError(t, err)
 	require.Len(t, tenants, 1)
 	assert.Equal(t, "default", tenants[0].Name)
@@ -159,7 +116,7 @@ func TestLoad(t *testing.T) {
 }
 
 func TestLoadMissingFile(t *testing.T) {
-	_, err := Load(filepath.Join(t.TempDir(), "absent.json"))
+	_, err := load(filepath.Join(t.TempDir(), "absent.json"))
 	assert.Error(t, err)
 	assert.True(t, os.IsNotExist(err))
 }

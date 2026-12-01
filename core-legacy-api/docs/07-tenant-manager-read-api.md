@@ -22,11 +22,14 @@ leaves out is served as an empty string.
 
 | Field | Meaning |
 | --- | --- |
-| `externalId` | Tenant identity, the value the other services call their tenant id. Compared as a UUID. |
-| `name` | Tenant name; unique among the tenants, ignoring case. Never empty, because an entry without it is not served. |
-| `domainName` | Tenant domain name; shares the uniqueness of `name`. |
+| `externalId` | Tenant identity, the value the other services call their tenant id. Compared ignoring case. |
+| `name` | Tenant name. Served as the file writes it, including empty. |
+| `domainName` | Tenant domain name. Served as the file writes it. |
 | `namespace` | Namespace the tenant runs in. |
 | `status` | Always `ACTIVE`. The file cannot express any other status. |
+
+Entries are served exactly as the file lists them: nothing is checked, filtered or reordered. A value repeated across
+entries is not rejected; a lookup answers with the last entry carrying it.
 
 A tenant with an empty `externalId` is listed, but the remaining endpoints cannot reach it: the identifier, DNS and
 name lookups have nothing to return.
@@ -46,8 +49,9 @@ With no tenant loaded the body is `[]`.
 
 ## Get one tenant
 
-`GET /api/v4/tenant-manager/manage/tenants/{objectId}` matches the path value against `externalId`. The parameter keeps
-tenant-manager's name and is parsed as a UUID for the same reason; the tenant data itself has no `objectId`.
+`GET /api/v4/tenant-manager/manage/tenants/{objectId}` matches the path value against `externalId`, ignoring case. The
+parameter keeps tenant-manager's name and is parsed as a UUID for the same reason; the tenant data itself has no
+`objectId`.
 
 ```
 $ curl -s localhost:8080/api/v4/tenant-manager/manage/tenants/1EB04A1E-80DA-413A-AF2D-628960BECCA7
@@ -79,9 +83,8 @@ No match, an empty or absent `dns`, and a matched tenant without an `externalId`
 
 ## Get a tenant name
 
-`GET /api/v4/tenant-manager/registration/tenants/{id}/name` matches `id` against `externalId` and answers with the
-tenant's `name` as a raw string: no quotes, no newline, no JSON encoding. The identifier is compared as a UUID, so its
-letter case does not matter.
+`GET /api/v4/tenant-manager/registration/tenants/{id}/name` matches `id` against `externalId`, ignoring case, and
+answers with the tenant's `name` as a raw string: no quotes, no newline, no JSON encoding.
 
 ```
 $ curl -s localhost:8080/api/v4/tenant-manager/registration/tenants/38dd47ab-487f-4521-b74f-795fc41d5de0/name
@@ -113,9 +116,8 @@ The file is a JSON array. An entry may carry the four fields of the file format;
 ]
 ```
 
-An entry is left out, with a warning in the log, when it has no `name`, when its `externalId` repeats a non-empty one
-of an earlier entry, or when its `name` or `domainName` equals, ignoring case, the `name` or `domainName` of an earlier
-entry. The rest of the file is still served.
+An entry is served as written. A `name` the file leaves out is served as an empty string, and a repeated `externalId`
+is served twice - the lookup endpoints then answer with the last entry that carries it.
 
 The file is optional. Without it, and while it is unreadable or malformed, the service serves the tenants it loaded
 last - an empty list at startup - and the readiness probe stays green.
@@ -123,8 +125,7 @@ last - an empty list at startup - and the readiness probe stays green.
 ## Reloading
 
 The service watches the directory the file lives in and re-reads it on every change, so editing the ConfigMap is
-enough; no restart and no pod roll. A periodic re-read every 30 seconds backs the watch up, because a container's file
-system can coalesce or delay notifications. A file that cannot be read or parsed never replaces what is already served.
+enough; no restart and no pod roll. A file that cannot be read or parsed never replaces what is already served.
 
 ## Deployment
 
@@ -133,9 +134,8 @@ this chart: the deployment that owns the tenant list creates it, with the tenant
 other keys it needs. The volume is `optional: true`, so a deployment that creates no ConfigMap still starts, with an
 empty tenant list.
 
-The service reads `/etc/tenants/tenants.json` and re-reads it every 30 seconds as a fallback. Both values are defaults in
-`application.yaml`; the environment variables `TENANT_FILE` and `TENANT_RELOAD_INTERVAL` override them, and the chart
-sets neither, so changing them means changing the deployment.
+The service reads `/etc/tenants/tenants.json`. The path is fixed in the code; the chart sets no value for it and there
+is no property to override.
 
 ### Gateway routes
 
