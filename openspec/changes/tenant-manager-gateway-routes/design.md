@@ -40,7 +40,8 @@ tenant-manager declares one route type per v4 controller:
 | `/api/v4/tenant-manager/manage` | `TenantManagerPrivateController` | `PRIVATE` | private + internal |
 | `/api/v4/tenant-manager/registration` | `TenantManagerPublicController` | `PUBLIC` | public + private + internal |
 
-`tenant.Routes` reproduces the three, with `From` equal to `To`: the gateway path is the service path, so no rewrite is
+`routes` in `tenant/routes.go` reproduces the three, with `From` equal to `To`: the gateway path is the service path, so
+no rewrite is
 needed. The registrar merges them per gateway, which produces exactly the coverage in the table without duplicate paths
 on one gateway.
 
