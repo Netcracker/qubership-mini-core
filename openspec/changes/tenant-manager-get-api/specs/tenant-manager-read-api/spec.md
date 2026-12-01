@@ -33,17 +33,16 @@ empty snapshot, log a warning and keep serving requests.
 - **WHEN** the file is replaced with content that cannot be parsed
 - **THEN** the last successfully loaded snapshot is kept and a warning is logged
 
-### Requirement: Unserviceable entries are excluded
+### Requirement: Entries are served as written
 
-An entry SHALL be left out of the snapshot, with a warning naming the entry, when its `name` is empty, when its
-`externalId` repeats a non-empty `externalId` of an earlier entry, or when its `name` or `domainName` equals, ignoring
-case, the `name` or `domainName` of another entry. Every other entry SHALL be served, including an entry without an
-`externalId`.
+Every entry of the tenants file SHALL be served, in file order, with no validation, filtering or reordering: an entry
+without a `name`, without an `externalId`, or repeating a value of another entry SHALL still be served. A lookup SHALL
+answer with the last entry that carries the requested value.
 
 #### Scenario: Entry without name
 
 - **WHEN** an entry has no `name` or an empty one
-- **THEN** that entry is not served and a warning is logged
+- **THEN** that entry is served with an empty `name`
 
 #### Scenario: Entry without externalId
 
@@ -53,23 +52,12 @@ case, the `name` or `domainName` of another entry. Every other entry SHALL be se
 #### Scenario: Duplicate externalId
 
 - **WHEN** two entries carry the same non-empty `externalId`
-- **THEN** only the first is served
-
-#### Scenario: Name collides with another tenant's domainName
-
-- **WHEN** one entry's `name` equals another entry's `domainName`, ignoring case
-- **THEN** the later entry is not served and a warning is logged
-
-#### Scenario: Valid neighbours survive
-
-- **WHEN** a file mixes valid entries with entries that are excluded
-- **THEN** all valid entries are served
+- **THEN** both are served and the by-id lookup answers with the last of them
 
 ### Requirement: Snapshot follows file changes without restart
 
-The service SHALL re-read the tenants file when the directory it lives in reports a change, and again on a fallback
-interval, and SHALL replace the served snapshot atomically so that concurrent requests see either the old or the new
-snapshot.
+The service SHALL re-read the tenants file when the directory it lives in reports a change, and SHALL replace the served
+snapshot atomically so that concurrent requests see either the old or the new snapshot.
 
 #### Scenario: Tenant added to the file
 
@@ -170,7 +158,7 @@ or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty 
 
 A returned tenant SHALL carry exactly `externalId`, `name`, `domainName`, `namespace` and `status`. `status` SHALL always
 be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a value the tenants file leaves out SHALL
-be served as an empty string. `name` SHALL never be empty, because an entry without it is not served.
+be served as an empty string.
 
 #### Scenario: Tenant with every field set
 

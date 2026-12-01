@@ -42,13 +42,14 @@ config-server properties (mixes per-deployment configuration into the property s
 workflow).
 
 File format is a JSON array of objects; unknown keys are ignored so a richer file stays loadable. The path is
-`/etc/tenants/tenants.json` by default.
+`/etc/tenants/tenants.json`.
 
 ### D2. Immutable snapshot behind an atomic pointer
 
-A `Snapshot` holds the ordered slice of tenants plus indices by lower-cased `externalId` and by lower-cased
-`name`/`domainName`. Loaders build a whole new `Snapshot` and publish it with `atomic.Pointer`; readers take the pointer
-once per request. No lock is held during parsing, and a request never observes a half-applied file.
+A `snapshot` (package-private) holds the ordered slice of tenants plus indices by lower-cased `externalId` and by
+lower-cased `name`/`domainName`. A reload builds a whole new one and publishes it with `atomic.Pointer`; readers take
+the pointer once per lookup through the store's `List`, `ByExternalID` and `ByDNS`. No lock is held during parsing, and a
+request never observes a half-applied file.
 
 Alternatives rejected: `sync.RWMutex` around a mutable map (extra lock traffic, same guarantees); a `map[string]Tenant`
 alone (loses the file order the list endpoint returns).
@@ -70,44 +71,39 @@ The loader lower-cases `name` and `domainName` when it indexes them, mirroring t
 `?dns=` comparison is a plain lookup. Responses echo the values as written in the file.
 
 A tenant with an empty `externalId` is a first-class entry: it appears in the list with an empty value, `?dns=` answers
-`404` for it because there is no identifier to return, and the by-id path cannot reach it. An empty `externalId` is
-neither a uniqueness key nor a requirement; only non-empty values must not repeat.
+`404` for it because there is no identifier to return, and the by-id path cannot reach it.
+
+Entries are served as the file writes them. Nothing is validated, filtered or reordered, so a repeated value is served
+twice and the indices simply answer with the last entry carrying it. The file belongs to the deployment; a mistake in it
+shows up as that mistake, not as a silently shortened tenant list.
 
 Alternatives rejected: emitting `objectId` equal to `externalId` to keep objectId-keyed consumers working - it would
 present an identifier the system does not own; the scope explicitly excludes it.
 
-### D4. Reload by watching the directory, with a periodic re-read
+### D4. Reload by watching the directory
 
 The watcher watches `filepath.Dir(path)`, not the file. Kubernetes updates a ConfigMap by replacing the `..data`
 symlink inside the mount, so a watch on the file's inode goes silent after the first update. Any event in the directory
-triggers a re-read, and a ticker at `tenant.reload.interval` (default `30s`) re-reads as a fallback for events the
-fsnotify backend misses. A re-read is unconditional: the file is small, so reading and replacing the snapshot costs less
+triggers a re-read. A re-read is unconditional: the file is small, so reading and replacing the snapshot costs less
 than deciding whether anything changed.
 
 A failed read or parse keeps the previous snapshot, because nothing is published unless the whole file parsed. This is
-also why an absent file at start is not fatal.
+also why an absent file at start is not fatal. If the directory cannot be watched at all, the watcher logs an error and
+returns: the tenants then change only on restart.
 
-Alternatives rejected: polling only (staleness up to the interval for a change the operator expects to be quick, and the
-requirement is explicit about watching); watching the file (misses the symlink swap); a kubelet-independent
-informer-based watch (weight of D1's rejected option).
+Alternatives rejected: a periodic re-read (a second mechanism that hides whether the watch works, and a setting nobody
+would tune); polling only (staleness for a change the operator expects to be quick); watching the file (misses the
+symlink swap); a kubelet-independent informer-based watch (weight of D1's rejected option).
 
 ### D5. Configuration and chart shape
 
-| Property | Env | Default | Meaning |
-| --- | --- | --- | --- |
-| `tenant.file` | `TENANT_FILE` | `/etc/tenants/tenants.json` | snapshot path |
-| `tenant.reload.interval` | `TENANT_RELOAD_INTERVAL` | `30s` | fallback re-read period |
-
-Both are documented with their defaults in `application.yaml` and read with `configloader.GetOrDefaultString`, so an
-unset environment variable falls back to the same default. They are written as literal values rather than `${...}`
-placeholders: this property source does not expand placeholders, and the environment source overrides the file anyway,
-so a placeholder would leave its literal text as the value when the variable is unset.
+The path `/etc/tenants/tenants.json` is a constant in the package. There is no property for it: the mount is part of the
+chart, the chart renders no values for the tenants, and a configurable path would only add a way to point the service at
+a file the deployment does not mount.
 
 The chart does not render the ConfigMap and exposes no values for the tenants: the `<SERVICE_NAME>-tenants` ConfigMap
 belongs to the deployment that owns the tenant list. The chart only mounts it read-only at `/etc/tenants` and marks the
-volume `optional: true`, so a deployment that provides no ConfigMap starts with an empty tenant list. Path and interval
-stay at their `application.yaml` defaults; an operator can still override them with the `TENANT_FILE` and
-`TENANT_RELOAD_INTERVAL` environment variables without a chart change.
+volume `optional: true`, so a deployment that provides no ConfigMap starts with an empty tenant list.
 
 Alternatives rejected: rendering the ConfigMap from a chart value (it turns the tenant list into a property of this
 service's release, although the tenants belong to the deployment and outlive the service); a required ConfigMap (a

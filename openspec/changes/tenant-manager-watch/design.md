@@ -75,13 +75,13 @@ The queue is bounded (64 events). A subscriber that falls behind is closed rathe
 subscribers: on overflow the writer is told to finish, the session writes `c[3000,"subscriber is too slow"]` and closes,
 and the client reconnects and receives a fresh snapshot.
 
-### D4. Events come from the snapshot diff inside Reload
+### D4. Events come from the snapshot diff inside the store's reload
 
-`Reload` is the only place a snapshot is replaced, and only the watcher loop calls it after startup, so reloads never
-overlap and no lock is needed. It computes the diff between the snapshot being replaced and the new one before
-publishing: tenants keyed by `externalId`, falling back to `name` when the file has none, since `name` is the only field
-the loader guarantees non-empty. A key present only in the new snapshot is `CREATED`; a key in both whose `name`,
-`domainName` or `namespace` differs is `MODIFIED`; a key only in the old snapshot produces nothing.
+`Store.reload` is the only place a snapshot is replaced, and only the watcher loop calls it after startup, so reloads
+never overlap and no lock is needed. It computes the diff between the snapshot being replaced and the new one before
+publishing: tenants keyed by `externalId`, falling back to `name` when the file has none. A key present only in the new
+snapshot is `CREATED`; a key in both whose `name`, `domainName` or `namespace` differs is `MODIFIED`; a key only in the
+old snapshot produces nothing.
 
 Events are published after the snapshot swap, so a subscriber reading the stream always has a snapshot at least as new as
 the event it receives.
