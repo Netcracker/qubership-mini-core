@@ -30,7 +30,7 @@
 
 ## 3. Documentation
 
-- [x] 3.1 Add `core-legacy-api/docs/07-site-management-read-api.md` and its README row; verify the endpoint table
+- [x] 3.1 Add `core-legacy-api/docs/08-site-management-read-api.md` and its README row; verify the endpoint table
       against `controller_test.go`.
 
 ## 4. Flag, Services and routes

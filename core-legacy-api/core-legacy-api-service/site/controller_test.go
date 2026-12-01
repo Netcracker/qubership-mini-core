@@ -32,7 +32,7 @@ func newTestApp(t *testing.T, routes string) *fiber.App {
 	tenantsPath := filepath.Join(t.TempDir(), "tenants.json")
 	require.NoError(t, os.WriteFile(tenantsPath, []byte(sampleTenants), 0o600))
 	store := tenant.NewStore(tenantsPath)
-	_, err := store.Reload()
+	err := store.Reload()
 	require.NoError(t, err)
 
 	app := fiber.New()

@@ -50,4 +50,4 @@ satellite.
 - `core-legacy-api/helm-templates/core-legacy-api`: `alias-services.yaml`, `httproutes.yaml`, two predicates in
   `_helpers.tpl`, the flag in `deployment.yaml`, and `values.yaml` and `values.schema.json` entries for the flag, the mesh
   type and the gateway names. The tenants ConfigMap and its mount exist; `routes.json` is another key in it.
-- Consumers: unchanged for the endpoints above. The differences are listed in `docs/07-site-management-read-api.md`.
+- Consumers: unchanged for the endpoints above. The differences are listed in `docs/08-site-management-read-api.md`.

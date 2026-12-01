@@ -119,7 +119,7 @@ func (ctrl *Controller) GetTenantTrustedHosts(c fiber.Ctx, routes Routes) error 
 		return respondWithError(c, http.StatusInternalServerError, notPresent(id))
 	}
 
-	hosts := routes.TenantHosts(*t.ExternalID)
+	hosts := routes.TenantHosts(t.ExternalID)
 	for _, host := range routes.GeneralHosts() {
 		hosts = appendUnique(hosts, host)
 	}
@@ -197,7 +197,7 @@ func (ctrl *Controller) GetCurrentServices(c fiber.Ctx, routes Routes) error {
 			c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
 			return c.Status(http.StatusInternalServerError).SendString(notPresent(id))
 		}
-		owner = *t.ExternalID
+		owner = t.ExternalID
 	}
 
 	protocol := strings.TrimSpace(strings.Split(strings.ToLower(c.Get("X-Forwarded-Proto")), ",")[0])
@@ -237,7 +237,7 @@ func newScheme(t tenant.Tenant, visible []Route) Scheme {
 		hosts[route.ID] = appendUnique(hosts[route.ID], route.Host)
 	}
 
-	return Scheme{TenantID: *t.ExternalID, Sites: map[string]map[string][]string{defaultSite: hosts}}
+	return Scheme{TenantID: t.ExternalID, Sites: map[string]map[string][]string{defaultSite: hosts}}
 }
 
 // visibleTo are the routes a scheme lists for the tenant: its own and the general ones, or only its own when the caller
@@ -271,8 +271,8 @@ func hasHost(routes []Route, host string) bool {
 func (ctrl *Controller) GetRoutes(c fiber.Ctx, routes Routes) error {
 	schemes := []Scheme{}
 	for _, t := range ctrl.tenants.Snapshot().List() {
-		if t.ExternalID != nil {
-			schemes = append(schemes, newScheme(t, visibleTo(c, routes, *t.ExternalID)))
+		if t.ExternalID != "" {
+			schemes = append(schemes, newScheme(t, visibleTo(c, routes, t.ExternalID)))
 		}
 	}
 	return c.Status(http.StatusOK).JSON(schemes)
@@ -295,7 +295,7 @@ func (ctrl *Controller) GetTenantRoutes(c fiber.Ctx, routes Routes) error {
 	if !found {
 		return respondWithError(c, http.StatusNotFound, notPresent(id))
 	}
-	return c.Status(http.StatusOK).JSON(newScheme(t, visibleTo(c, routes, *t.ExternalID)))
+	return c.Status(http.StatusOK).JSON(newScheme(t, visibleTo(c, routes, t.ExternalID)))
 }
 
 // GetSite godoc
@@ -322,7 +322,7 @@ func (ctrl *Controller) GetSite(c fiber.Ctx, routes Routes) error {
 	if !found {
 		return respondWithError(c, http.StatusInternalServerError, notPresent(id))
 	}
-	if !hasHost(visibleTo(c, routes, *t.ExternalID), HostOf(address)) {
+	if !hasHost(visibleTo(c, routes, t.ExternalID), HostOf(address)) {
 		return respondWithError(c, http.StatusNotFound, "Site not found")
 	}
 	return c.Status(http.StatusOK).SendString(defaultSite)
@@ -350,10 +350,10 @@ func (ctrl *Controller) Search(c fiber.Ctx, routes Routes) error {
 
 	result := []Scheme{}
 	for _, t := range ctrl.tenants.Snapshot().List() {
-		if t.ExternalID == nil {
+		if t.ExternalID == "" {
 			continue
 		}
-		if own := routes.Own(*t.ExternalID); hasHost(own, host) {
+		if own := routes.Own(t.ExternalID); hasHost(own, host) {
 			result = append(result, newScheme(t, own))
 		}
 	}
@@ -458,7 +458,7 @@ func (ctrl *Controller) tenantServices(c fiber.Ctx, routes Routes) ([]Service, *
 
 	owner := ""
 	if t, found := ctrl.tenants.Snapshot().ByExternalID(id); found {
-		owner = *t.ExternalID
+		owner = t.ExternalID
 	} else if c.Query("ignoreMissing") != "true" {
 		return nil, &httpError{http.StatusNotFound, notPresent(id)}
 	}

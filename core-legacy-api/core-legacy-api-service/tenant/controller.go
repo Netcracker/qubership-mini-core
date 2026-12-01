@@ -91,13 +91,13 @@ func (ctrl *Controller) FindTenantIDByDNS(c fiber.Ctx) error {
 	}
 
 	tenant, found := ctrl.source.Snapshot().ByDNS(dns)
-	if !found || tenant.ExternalID == nil {
+	if !found || tenant.ExternalID == "" {
 		ctrl.logger.DebugC(c.Context(), "No tenant found for dns=%s", dns)
 		return sendEmptyNotFound(c)
 	}
 
 	c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
-	return c.Status(http.StatusOK).SendString(*tenant.ExternalID)
+	return c.Status(http.StatusOK).SendString(tenant.ExternalID)
 }
 
 // sendEmptyNotFound answers 404 with no body at all. SendString is used rather than SendStatus, which would write the

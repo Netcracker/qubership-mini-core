@@ -18,8 +18,7 @@ func TestWatchPicksUpFileChange(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(watchedTenant), 0o600))
 
 	store := NewStore(path)
-	_, err := store.Reload()
-	require.NoError(t, err)
+	require.NoError(t, store.Reload())
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
@@ -49,8 +48,7 @@ func TestWatchKeepsSnapshotOnBrokenFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(watchedTenant), 0o600))
 
 	store := NewStore(path)
-	_, err := store.Reload()
-	require.NoError(t, err)
+	require.NoError(t, store.Reload())
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

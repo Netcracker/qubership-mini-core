@@ -56,20 +56,22 @@ alone (loses the file order the list endpoint returns).
 The list handler must allocate an empty, non-nil slice for an empty snapshot, otherwise Go marshals `null` instead of
 `[]`.
 
-### D3. Field model and nullability
+### D3. Field model
 
-`externalId`, `domainName` and `namespace` are modelled as nullable strings; `name` is a plain string and `status` is a
-constant `ACTIVE`. Only `name` is non-nullable: tenant-manager sets it on registration and validates it, while
-`domainName` and `namespace` are set later and `externalId` is assigned by the identity provider during activation and
-cleared again on deletion, so all three can be absent. Its serialiser emits `null` for them rather than omitting the
-key, and so does this service.
+All values are plain strings: every field of a served tenant is present in the JSON, and none is ever `null`. A field the
+tenants file leaves out is served as an empty string, and `status` is the constant `ACTIVE`.
+
+This deliberately differs from tenant-manager, which serialises `null` for a `domainName`, `namespace` or `externalId` it
+does not have. The tenants file is written by the deployment, every endpoint returns the same shape, and a consumer can
+then read a field without a null check. Empty and absent are indistinguishable on the wire, which is acceptable because
+such a value is either given or not, and an empty `domainName` matches nothing.
 
 The loader lower-cases `name` and `domainName` when it indexes them, mirroring tenant-manager's create path, so the
 `?dns=` comparison is a plain lookup. Responses echo the values as written in the file.
 
-A tenant without `externalId` is a first-class entry: it appears in the list with `null` there, `?dns=` answers `404` for
-it because there is no identifier to return, and the by-id path cannot reach it. Its `externalId` is used neither as a
-uniqueness key nor as a requirement; only non-empty values must not repeat.
+A tenant with an empty `externalId` is a first-class entry: it appears in the list with an empty value, `?dns=` answers
+`404` for it because there is no identifier to return, and the by-id path cannot reach it. An empty `externalId` is
+neither a uniqueness key nor a requirement; only non-empty values must not repeat.
 
 Alternatives rejected: emitting `objectId` equal to `externalId` to keep objectId-keyed consumers working - it would
 present an identifier the system does not own; the scope explicitly excludes it.
@@ -78,12 +80,12 @@ present an identifier the system does not own; the scope explicitly excludes it.
 
 The watcher watches `filepath.Dir(path)`, not the file. Kubernetes updates a ConfigMap by replacing the `..data`
 symlink inside the mount, so a watch on the file's inode goes silent after the first update. Any event in the directory
-triggers a debounced (200 ms) re-read; the content hash is compared with the last successful load to skip no-op events
-(a metadata touch produces several events). A ticker at `tenant.reload.interval` (default `30s`) re-reads unconditionally
-as a fallback for events the fsnotify backend misses.
+triggers a re-read, and a ticker at `tenant.reload.interval` (default `30s`) re-reads as a fallback for events the
+fsnotify backend misses. A re-read is unconditional: the file is small, so reading and replacing the snapshot costs less
+than deciding whether anything changed.
 
-A failed read or parse keeps the previous snapshot; only a successful load replaces it. This is also why an absent file
-at start is not fatal.
+A failed read or parse keeps the previous snapshot, because nothing is published unless the whole file parsed. This is
+also why an absent file at start is not fatal.
 
 Alternatives rejected: polling only (staleness up to the interval for a change the operator expects to be quick, and the
 requirement is explicit about watching); watching the file (misses the symlink swap); a kubelet-independent
@@ -101,14 +103,16 @@ unset environment variable falls back to the same default. They are written as l
 placeholders: this property source does not expand placeholders, and the environment source overrides the file anyway,
 so a placeholder would leave its literal text as the value when the variable is unset.
 
-The chart renders ConfigMap `<SERVICE_NAME>-tenants` from the `TENANTS` value (an array, serialised with
-`toPrettyJson`; empty by default, so the key exists with `[]`), mounts it read-only at `/etc/tenants` and sets the two
-environment variables. The volume is `optional: true`: a deployment that supplies the ConfigMap itself, or none at all,
-still starts.
+The chart does not render the ConfigMap and exposes no values for the tenants: the `<SERVICE_NAME>-tenants` ConfigMap
+belongs to the deployment that owns the tenant list. The chart only mounts it read-only at `/etc/tenants` and marks the
+volume `optional: true`, so a deployment that provides no ConfigMap starts with an empty tenant list. Path and interval
+stay at their `application.yaml` defaults; an operator can still override them with the `TENANT_FILE` and
+`TENANT_RELOAD_INTERVAL` environment variables without a chart change.
 
-Alternatives rejected: a required ConfigMap (a missing one leaves the pod in `ContainerCreating`, contradicting "the file
-is optional"); one ConfigMap key per tenant (rewriting tenants means deleting keys, and the reload would be a
-directory-level churn).
+Alternatives rejected: rendering the ConfigMap from a chart value (it turns the tenant list into a property of this
+service's release, although the tenants belong to the deployment and outlive the service); a required ConfigMap (a
+missing one leaves the pod in `ContainerCreating`, contradicting "the file is optional"); one ConfigMap key per tenant
+(rewriting tenants means deleting keys, and the reload would be a directory-level churn).
 
 ### D6. Handlers answer like tenant-manager
 
@@ -141,8 +145,8 @@ unready - the same treatment the config-server defaults get.
 - [The file is hand-authored, so it bypasses tenant-manager's creation-time validation (FQDN shape, reserved names).] ->
   Accepted: the loader enforces the one thing the endpoints depend on, a non-empty and unique `name`, and leaves the rest
   to the deployer. Documented in the README.
-- [A tenant with a null `externalId` is listed but unreachable by `?dns=` and by the by-id path.] -> Intended: it mirrors
-  tenant-manager, where such a tenant exists only before activation. The list still describes it fully.
+- [A tenant with an empty `externalId` is listed but unreachable by `?dns=` and by the by-id path.] -> Intended and
+  documented: the API has no identifier to return for it. The list still describes it fully.
 - [fsnotify in a container can coalesce or delay events.] -> The 30 s fallback re-read bounds staleness; failures keep
   the previous snapshot.
 - [A consumer relying on `objectId` gets nothing.] -> Only site-management reads it, and it is out of scope by

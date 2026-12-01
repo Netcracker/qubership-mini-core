@@ -47,8 +47,8 @@ case, the `name` or `domainName` of another entry. Every other entry SHALL be se
 
 #### Scenario: Entry without externalId
 
-- **WHEN** an entry has no `externalId` or an empty one, or an `externalId` that is not a UUID
-- **THEN** that entry is served with `externalId` equal to `null`
+- **WHEN** an entry has no `externalId` or an empty one
+- **THEN** that entry is served with an empty `externalId`
 
 #### Scenario: Duplicate externalId
 
@@ -133,8 +133,8 @@ matches no tenant, including a tenant served without an `externalId`, SHALL answ
 
 `GET /api/v4/tenant-manager/registration/tenants?dns={dns}` SHALL answer `200` with `text/plain;charset=UTF-8` holding the
 bare `externalId` of the tenant whose `name`, or failing that whose `domainName`, equals the parameter ignoring case. The
-body SHALL carry no quotes and no trailing newline. When nothing matches, when the matched tenant has no `externalId`, or
-when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty body.
+body SHALL carry no quotes and no trailing newline. When nothing matches, when the matched tenant's `externalId` is empty,
+or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty body.
 
 #### Scenario: Match on name
 
@@ -158,7 +158,7 @@ when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty bod
 
 #### Scenario: Matched tenant has no externalId
 
-- **WHEN** `dns` matches a tenant whose `externalId` is `null`
+- **WHEN** `dns` matches a tenant whose `externalId` is empty
 - **THEN** the response is `404` with an empty body
 
 #### Scenario: Parameter omitted
@@ -169,8 +169,8 @@ when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty bod
 ### Requirement: Tenant representation
 
 A returned tenant SHALL carry exactly `externalId`, `name`, `domainName`, `namespace` and `status`. `status` SHALL always
-be `ACTIVE`. `name` SHALL never be `null`. `externalId`, `domainName` and `namespace` SHALL be `null` when the snapshot
-holds no value for them. Null fields SHALL be present in the JSON with a `null` value rather than omitted.
+be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a value the tenants file leaves out SHALL
+be served as an empty string. `name` SHALL never be empty, because an entry without it is not served.
 
 #### Scenario: Tenant with every field set
 
@@ -180,9 +180,14 @@ holds no value for them. Null fields SHALL be present in the JSON with a `null` 
 #### Scenario: Tenant without domainName and namespace
 
 - **WHEN** a loaded tenant has neither `domainName` nor `namespace`
-- **THEN** both appear as `null` and the other three fields keep their values
+- **THEN** both appear as empty strings and the other three fields keep their values
 
 #### Scenario: Tenant without externalId
 
 - **WHEN** a tenant is served without an `externalId`
-- **THEN** `externalId` appears as `null` and the remaining fields keep their values
+- **THEN** `externalId` appears as an empty string and the remaining fields keep their values
+
+#### Scenario: No null in the response
+
+- **WHEN** any tenant is returned by the list or the by-id endpoint
+- **THEN** the JSON carries no `null` and no field is omitted
