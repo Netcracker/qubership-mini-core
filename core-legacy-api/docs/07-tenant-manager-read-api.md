@@ -114,11 +114,15 @@ sets neither, so changing them means changing the deployment.
 
 ### Gateway routes
 
-The chart exposes the API on `internal-gateway-service` under the `/api/v4/tenant-manager` prefix, forwarding to the
-`config-server` Service on port 8080. `SERVICE_MESH_TYPE` selects the representation: `Core` (the default) renders a
-`core.netcracker.com/v1` `Mesh` with `subKind: RouteConfiguration`, `Istio` renders a `gateway.networking.k8s.io/v1`
-`HTTPRoute`. The prefix also covers `/api/v4/tenant-manager/watch`.
+The chart exposes the API through the `tenant-manager` Service on port 8080, which selects the same pods as
+`config-server`. That name is the one direct consumers such as maas-agent resolve, and it is also the backend of both
+route sets.
 
-The chart does not create a `tenant-manager` Service. A consumer that resolves `http://tenant-manager:8080` directly
-must use the gateway URL or have the deployment add the alias.
+`SERVICE_MESH_TYPE` selects the route representation: `Core` (the default) renders a `core.netcracker.com/v1` `Mesh` with
+`subKind: RouteConfiguration` on `internal-gateway-service`; `Istio` renders a `gateway.networking.k8s.io/v1` `HTTPRoute`
+whose parent is the `internal-gateway-service` Service. Both match the `/api/v4/tenant-manager` prefix, which also covers
+`/api/v4/tenant-manager/watch`.
+
+The `tenant-manager` Service takes the name the old release used, so the old tenant-manager release must be removed before
+this chart is installed.
 
