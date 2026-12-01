@@ -145,6 +145,7 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 	app.Get("/api/v4/tenant-manager/manage/tenants", tenantController.GetTenants)
 	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
 	app.Get("/api/v4/tenant-manager/registration/tenants", tenantController.FindTenantIDByDNS)
+	app.Get("/api/v4/tenant-manager/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
 }
 
 func registerShutdownHooks() {
