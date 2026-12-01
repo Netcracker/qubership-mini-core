@@ -23,12 +23,13 @@ The chart SHALL select the routing mechanism through the `SERVICE_MESH_TYPE` val
 
 ### Requirement: Tenant-manager Service
 
-On a baseline deployment the chart SHALL create a `tenant-manager` Service on port 8080 with the same pod selector as
+In declarative tenant mode (`DECLARATIVE_TENANT_ENABLED=true`, see `../tenant-manager-declarative-mode`) and on a
+baseline deployment the chart SHALL create a `tenant-manager` Service on port 8080 with the same pod selector as
 `config-server`, so a consumer that resolves `http://tenant-manager:8080` reaches the `core-legacy-api` pods.
 
 #### Scenario: Service rendered
 
-- **WHEN** the chart is rendered on a baseline
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true`
 - **THEN** it SHALL contain `Service/tenant-manager` with port and target port 8080
 - **AND** its selector SHALL match the `core-legacy-api` pods
 
@@ -39,14 +40,15 @@ On a baseline deployment the chart SHALL create a `tenant-manager` Service on po
 
 ### Requirement: Core mesh routes
 
-With `SERVICE_MESH_TYPE=Core` the chart SHALL declare three `core.netcracker.com/v1` `Mesh` resources with
-`subKind: RouteConfiguration`, one per gateway, and core-operator SHALL reconcile them into Control Plane. The process
-SHALL register no route: `/api/v4/tenant-manager` as internal, `/api/v4/tenant-manager/manage` and
-`/api/v4/tenant-manager/registration` as private, `/api/v4/tenant-manager/registration` as public.
+In declarative tenant mode (`DECLARATIVE_TENANT_ENABLED=true`) and with `SERVICE_MESH_TYPE=Core` the chart SHALL declare
+three `core.netcracker.com/v1` `Mesh` resources with `subKind: RouteConfiguration`, one per gateway, and core-operator
+SHALL reconcile them into Control Plane. The process SHALL register no route: `/api/v4/tenant-manager` as internal,
+`/api/v4/tenant-manager/manage` and `/api/v4/tenant-manager/registration` as private,
+`/api/v4/tenant-manager/registration` as public.
 
 #### Scenario: One resource per gateway
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core`
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core` and `DECLARATIVE_TENANT_ENABLED=true`
 - **THEN** the output SHALL contain three `Mesh` resources labelled `app.kubernetes.io/processed-by-operator:
   core-operator`
 - **AND** their gateways SHALL be `internal-gateway-service`, `private-gateway-service` and `public-gateway-service`
@@ -103,8 +105,9 @@ field that Control Plane ties routes to during blue-green deployment.
 
 ### Requirement: Istio gateway routes
 
-With `SERVICE_MESH_TYPE=Istio` the chart SHALL render three `gateway.networking.k8s.io/v1` `HTTPRoute` resources covering
-the same three route types, each with the `tenant-manager` Service on port 8080 as its backend.
+In declarative tenant mode (`DECLARATIVE_TENANT_ENABLED=true`) and with `SERVICE_MESH_TYPE=Istio` the chart SHALL render
+three `gateway.networking.k8s.io/v1` `HTTPRoute` resources covering the same three route types, each with the
+`tenant-manager` Service on port 8080 as its backend.
 
 #### Scenario: Internal route
 

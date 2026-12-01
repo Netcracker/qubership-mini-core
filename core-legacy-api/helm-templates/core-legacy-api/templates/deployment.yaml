@@ -174,6 +174,8 @@ spec:
               value: '{{ .Values.BASELINE_ORIGIN }}'
             - name: SERVICE_MESH_TYPE
               value: '{{ .Values.SERVICE_MESH_TYPE }}'
+            - name: DECLARATIVE_TENANT_ENABLED
+              value: '{{ .Values.DECLARATIVE_TENANT_ENABLED }}'
             - name: CONSUL_URL
               value: '{{ .Values.CONSUL_URL }}'
             - name: CONSUL_AUTH_MODE

@@ -167,10 +167,28 @@ empty tenant list.
 The service reads `/etc/tenants/tenants.json`. The path is fixed in the code; the chart sets no value for it and there
 is no property to override.
 
+### Declarative tenant mode
+
+`DECLARATIVE_TENANT_ENABLED` (chart value and environment variable, default `false`) decides whether this service is the
+tenant-manager API at all.
+
+It is `true` only on an environment deployed in declarative tenant mode, where tenants are declared by the deployment
+and the `tenant-manager` microservice is not installed. There this service serves the read API and `/watch`, and its
+chart publishes the `tenant-manager` Service and the routes below.
+
+With the flag `false` the legacy `tenant-manager` and `site-management` services are the ones deployed, so they own the
+`/api/v4/tenant-manager` paths and the `tenant-manager` Service name. This service then registers no tenant endpoint and
+starts no watcher - every tenant path answers `404` - and the chart renders no `tenant-manager` Service, no satellite
+stub and no route resource. The tenant code stays in the binary and is switched on only by the flag.
+
+The chart guards and the process read the same value, the process through `configloader` as
+`declarative.tenant.enabled`, so they cannot disagree about which mode the deployment is in.
+
+
 ### Gateway routes
 
-The chart exposes the API through the `tenant-manager` Service on port 8080, which selects the same pods as
-`config-server`. That name is the one direct consumers such as maas-agent resolve.
+In declarative tenant mode the chart exposes the API through the `tenant-manager` Service on port 8080, which selects the
+same pods as `config-server`. That name is the one direct consumers such as maas-agent resolve.
 
 The routes follow tenant-manager's route types, and their mechanism follows the mesh:
 
@@ -203,16 +221,17 @@ registration route and the manage route through the internal gateway.
 
 A composite satellite does not run its own tenant-manager: the name resolves to the baseline. The chart mirrors that.
 
-When `BASELINE_ORIGIN` is empty - a baseline - the chart renders the `tenant-manager` Service and publishes the routes.
+When `BASELINE_ORIGIN` is empty - a baseline - the chart renders the `tenant-manager` Service and publishes the routes
+of the selected mesh type. With `DECLARATIVE_TENANT_ENABLED=false` it renders and publishes nothing, as described above.
 
 When `BASELINE_ORIGIN` is set - a satellite - the chart renders no route resource and only an `ExternalName` Service
 `tenant-manager`, created as a `pre-install,pre-upgrade` Helm hook, that resolves to
 `tenant-manager.<BASELINE_CONTROLLER|BASELINE_ORIGIN>.svc.cluster.local`. The tenant API belongs to the baseline, so
 neither mesh type publishes routes here. The Deployment still runs, since the same pods serve the Config Server
-API, so the tenant handlers answer on the pod address but not by the `tenant-manager` name.
+API, so in declarative tenant mode the tenant handlers answer on the pod address but not by the `tenant-manager` name.
 
 The tenants file stays deployment-owned and optional in both modes.
 
-The `tenant-manager` Service takes the name the old release used, so the old tenant-manager release must be removed before
-this chart is installed.
+In declarative tenant mode the `tenant-manager` Service takes the name the old release used, so the old tenant-manager
+release must be removed before the flag is turned on.
 
