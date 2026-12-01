@@ -101,14 +101,16 @@ unset environment variable falls back to the same default. They are written as l
 placeholders: this property source does not expand placeholders, and the environment source overrides the file anyway,
 so a placeholder would leave its literal text as the value when the variable is unset.
 
-The chart renders ConfigMap `<SERVICE_NAME>-tenants` from the `TENANTS` value (an array, serialised with
-`toPrettyJson`; empty by default, so the key exists with `[]`), mounts it read-only at `/etc/tenants` and sets the two
-environment variables. The volume is `optional: true`: a deployment that supplies the ConfigMap itself, or none at all,
-still starts.
+The chart does not render the ConfigMap and exposes no values for the tenants: the `<SERVICE_NAME>-tenants` ConfigMap
+belongs to the deployment that owns the tenant list. The chart only mounts it read-only at `/etc/tenants` and marks the
+volume `optional: true`, so a deployment that provides no ConfigMap starts with an empty tenant list. Path and interval
+stay at their `application.yaml` defaults; an operator can still override them with the `TENANT_FILE` and
+`TENANT_RELOAD_INTERVAL` environment variables without a chart change.
 
-Alternatives rejected: a required ConfigMap (a missing one leaves the pod in `ContainerCreating`, contradicting "the file
-is optional"); one ConfigMap key per tenant (rewriting tenants means deleting keys, and the reload would be a
-directory-level churn).
+Alternatives rejected: rendering the ConfigMap from a chart value (it turns the tenant list into a property of this
+service's release, although the tenants belong to the deployment and outlive the service); a required ConfigMap (a
+missing one leaves the pod in `ContainerCreating`, contradicting "the file is optional"); one ConfigMap key per tenant
+(rewriting tenants means deleting keys, and the reload would be a directory-level churn).
 
 ### D6. Handlers answer like tenant-manager
 
