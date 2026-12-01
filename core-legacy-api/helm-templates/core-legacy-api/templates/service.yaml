@@ -21,6 +21,7 @@ spec:
   {{ if  eq .Values.K8S_SERVICE_TYPE "HEADLESS" }}
   clusterIP: None
   {{ end }}
+{{ if empty (.Values.BASELINE_ORIGIN) }}
 ---
 kind: Service
 apiVersion: v1
@@ -41,4 +42,4 @@ spec:
         targetPort: 8080
   selector:
     name: '{{ .Values.SERVICE_NAME }}'
-
+{{ end }}

@@ -1,5 +1,7 @@
-{{- if eq .Values.SERVICE_MESH_TYPE "Istio" }}
-# internal: every tenant-manager path, including assets and watch
+{{- if and (eq .Values.SERVICE_MESH_TYPE "Istio") (empty .Values.BASELINE_ORIGIN) }}
+# Shaped like tenant-manager's own Istio routes: the internal gateway is addressed as a Service, while private and
+# public are Gateways that also carry the narrower route types. A satellite renders none of these.
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -27,8 +29,8 @@ spec:
           kind: Service
           name: 'tenant-manager'
           port: 8080
+          weight: 1
 ---
-# private: the manage API and the registration API, as tenant-manager's PRIVATE route type
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -46,6 +48,9 @@ spec:
     - group: 'gateway.networking.k8s.io'
       kind: Gateway
       name: 'private-gateway'
+    - group: ''
+      kind: Service
+      name: 'internal-gateway-service'
   rules:
     - matches:
         - path:
@@ -56,17 +61,8 @@ spec:
           kind: Service
           name: 'tenant-manager'
           port: 8080
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /api/v4/tenant-manager/registration
-      backendRefs:
-        - group: ''
-          kind: Service
-          name: 'tenant-manager'
-          port: 8080
+          weight: 1
 ---
-# public: registration, as tenant-manager's PUBLIC route type; domain-resolver-frontend calls ?dns= here
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -84,6 +80,12 @@ spec:
     - group: 'gateway.networking.k8s.io'
       kind: Gateway
       name: 'public-gateway'
+    - group: 'gateway.networking.k8s.io'
+      kind: Gateway
+      name: 'private-gateway'
+    - group: ''
+      kind: Service
+      name: 'internal-gateway-service'
   rules:
     - matches:
         - path:
@@ -94,4 +96,5 @@ spec:
           kind: Service
           name: 'tenant-manager'
           port: 8080
+          weight: 1
 {{- end }}
