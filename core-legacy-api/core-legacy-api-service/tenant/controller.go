@@ -40,6 +40,11 @@ func (ctrl *Controller) GetTenants(c *fiber.Ctx) error {
 	return c.Status(http.StatusOK).JSON(tenants)
 }
 
+// invalidObjectID is the body tenant-manager answers when the path value is not a UUID.
+type invalidObjectID struct {
+	ErrorMessage string `json:"errorMessage"`
+}
+
 // GetTenantByExternalID godoc
 // @Summary Get one tenant
 // @Description Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a
@@ -48,7 +53,7 @@ func (ctrl *Controller) GetTenants(c *fiber.Ctx) error {
 // @Produce application/json
 // @Param objectId path string true "Tenant externalId"
 // @Success 200 {object} Tenant "The tenant"
-// @Failure 400 {string} string "ObjectId is not a UUID"
+// @Failure 400 {object} invalidObjectID "ObjectId is not a UUID"
 // @Failure 404 {string} string "No tenant with that identifier"
 // @Router /api/v4/tenant-manager/manage/tenants/{objectId} [get]
 func (ctrl *Controller) GetTenantByExternalID(c *fiber.Ctx) error {
@@ -57,9 +62,8 @@ func (ctrl *Controller) GetTenantByExternalID(c *fiber.Ctx) error {
 
 	if _, err := uuid.Parse(objectID); err != nil {
 		logger.DebugC(c.UserContext(), "ObjectId=%s is not a UUID", objectID)
-		c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSON)
 		return c.Status(http.StatusBadRequest).
-			SendString(fmt.Sprintf(`{"errorMessage": "ObjectId = %s is not valid"}`, objectID))
+			JSON(invalidObjectID{ErrorMessage: fmt.Sprintf("ObjectId = %s is not valid", objectID)})
 	}
 
 	tenant, found := ctrl.store.ByExternalID(objectID)

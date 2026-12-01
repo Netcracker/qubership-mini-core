@@ -4,6 +4,10 @@
 from a JSON file mounted from a ConfigMap, not from a tenant-manager database: no tenant is created, activated,
 suspended, updated or deleted here.
 
+The API exists only with `DECLARATIVE_TENANT_ENABLED=true`, off by default: that flag marks an environment where tenants
+are declared by the deployment and the `tenant-manager` service is not installed. With the flag off this service serves
+none of these paths and publishes no `tenant-manager` Service or route; see [Declarative tenant mode](#declarative-tenant-mode).
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/v4/tenant-manager/manage/tenants` | every tenant |
@@ -147,7 +151,9 @@ The file is a JSON array. An entry may carry the four fields of the file format;
 ```
 
 An entry is served as written. A `name` the file leaves out is served as an empty string, and a repeated `externalId`
-is served twice - the lookup endpoints then answer with the last entry that carries it.
+is served twice - the lookup endpoints then answer with the last entry that carries it. A repeated `name` or
+`domainName` behaves the same way: both entries are listed, and `?dns=` answers with the last one. Nothing here
+deduplicates, reorders or rejects an entry; the file is served as the deployment writes it.
 
 The file is optional. Without it, and while it is unreadable or malformed, the service serves the tenants it loaded
 last - an empty list at startup - and the readiness probe stays green.
