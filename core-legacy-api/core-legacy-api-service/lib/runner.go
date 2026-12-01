@@ -130,16 +130,11 @@ func RunService() {
 func newTenantStore(ctx context.Context) *tenant.Store {
 	path := tenant.FilePath()
 	store := tenant.NewStore(path)
-	if _, err := store.Reload(); err != nil {
+	if err := store.Reload(); err != nil {
 		logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", path, err)
 	}
 
-	watchCtx, stopWatching := context.WithCancel(ctx)
-	go store.Watch(watchCtx, tenant.ReloadInterval())
-	shutdownHooks = append(shutdownHooks, func() {
-		logger.Info("Stop the tenants file watcher")
-		stopWatching()
-	})
+	go store.Watch(ctx, tenant.ReloadInterval())
 
 	return store
 }

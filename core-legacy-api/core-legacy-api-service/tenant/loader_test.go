@@ -9,10 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func stringPtr(value string) *string {
-	return &value
-}
-
 func TestParse(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -28,15 +24,15 @@ func TestParse(t *testing.T) {
 			]`,
 			expected: []Tenant{
 				{
-					ExternalID: stringPtr("38dd47ab-487f-4521-b74f-795fc41d5de0"),
+					ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
 					Name:       "default",
 					Status:     StatusActive,
 				},
 				{
-					ExternalID: stringPtr("1eb04a1e-80da-413a-af2d-628960becca7"),
+					ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 					Name:       "probe",
-					DomainName: stringPtr("api-spec-probe"),
-					Namespace:  stringPtr("junit-in-k8s"),
+					DomainName: "api-spec-probe",
+					Namespace:  "junit-in-k8s",
 					Status:     StatusActive,
 				},
 			},
@@ -56,17 +52,10 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name:    "entry without externalId is served",
+			name:    "entry without externalId is served with an empty value",
 			content: `[{"name": "default", "namespace": "ns"}]`,
 			expected: []Tenant{
-				{Name: "default", Namespace: stringPtr("ns"), Status: StatusActive},
-			},
-		},
-		{
-			name:    "empty externalId is served as null",
-			content: `[{"externalId": "", "name": "default"}]`,
-			expected: []Tenant{
-				{Name: "default", Status: StatusActive},
+				{Name: "default", Namespace: "ns", Status: StatusActive},
 			},
 		},
 		{
@@ -77,7 +66,7 @@ func TestParse(t *testing.T) {
 			]`,
 			expected: []Tenant{
 				{
-					ExternalID: stringPtr("38dd47ab-487f-4521-b74f-795fc41d5de0"),
+					ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
 					Name:       "first",
 					Status:     StatusActive,
 				},
@@ -92,7 +81,7 @@ func TestParse(t *testing.T) {
 			expected: []Tenant{
 				{
 					Name:       "first",
-					DomainName: stringPtr("api-spec-probe"),
+					DomainName: "api-spec-probe",
 					Status:     StatusActive,
 				},
 			},
@@ -126,7 +115,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:    "unknown keys are ignored",
-			content: `[{"name": "default", "objectId": "c34e7923-6cfd-48bb-ace7-aa257f34092c", "services": [], "assets": {}}]`,
+			content: `[{"name": "default", "services": [], "assets": {}}]`,
 			expected: []Tenant{
 				{Name: "default", Status: StatusActive},
 			},

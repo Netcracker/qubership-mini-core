@@ -16,7 +16,8 @@ orchestration do not need a tenant lifecycle: they need the three reads that con
   - `GET /api/v4/tenant-manager/manage/tenants/{objectId}` - one tenant;
   - `GET /api/v4/tenant-manager/registration/tenants?dns={dns}` - tenant `externalId` by DNS name, `text/plain`.
 - Return only the fields the snapshot holds: `externalId`, `name`, `domainName`, `namespace`, and a constant
-  `status` of `ACTIVE`. Only `name` is non-nullable; `externalId`, `domainName` and `namespace` are nullable.
+  `status` of `ACTIVE`. Every field is always present and never `null`; a value the file leaves out is served as an empty
+  string.
 - Watch the mount directory for changes and swap the snapshot without a restart; a periodic re-read backs the watch up.
   The file is optional: without it the service runs with an empty tenant list and the endpoints answer an empty list and
   `404`.
