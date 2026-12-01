@@ -28,6 +28,7 @@ CONSUL_AUTH_MODE: ''
 CONSUL_AUTH_METHOD: ''
 CONSUL_AUTH_AUDIENCE: ''
 CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL: ''
+CORE_TPL_MS_CONSULACL_ENABLED: false
 
 # ============== DECLARATIVE TENANTS ============================
 # true: tenants are declared at deploy time. This service then serves the tenant-manager and site-management APIs

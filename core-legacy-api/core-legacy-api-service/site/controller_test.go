@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -297,7 +297,7 @@ func TestRoutesFileChangeIsServedWithoutRestart(t *testing.T) {
 // endpoint that is not provided must be answered with 404 here, not by that route.
 func TestEndpointsNotProvidedAreNotFound(t *testing.T) {
 	app := newTestApp(t, sampleRoutes)
-	app.Get("/:application/:profile/:label", func(c *fiber.Ctx) error { return c.SendString("config-server") })
+	app.Get("/:application/:profile/:label", func(c fiber.Ctx) error { return c.SendString("config-server") })
 
 	for _, path := range []string{"/validate", "/sync", "/reset-caches", "/annotated-routes-bulk", "/activate/create-os-tenant-alias-routes/perform/x"} {
 		resp, body := doGet(t, app, basePath+path)

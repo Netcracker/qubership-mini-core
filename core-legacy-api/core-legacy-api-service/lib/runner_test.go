@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/health"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
@@ -27,7 +27,7 @@ func newProbeTestApp(t *testing.T) *fiber.App {
 
 	app := fiber.New()
 	registerProbeEndpoints(app, healthService, readinessService)
-	app.Get("/:application/:profile", func(c *fiber.Ctx) error {
+	app.Get("/:application/:profile", func(c fiber.Ctx) error {
 		return c.JSON(map[string]interface{}{"name": c.Params("application")})
 	})
 	return app
@@ -70,8 +70,8 @@ func TestSiteEndpointsAreRegistered(t *testing.T) {
 	configloader.Init()
 	app := fiber.New()
 	registerSiteEndpoints(app, tenant.NewStore(filepath.Join(t.TempDir(), "tenants.json")))
-	app.Get("/:application/:profile", func(c *fiber.Ctx) error { return c.SendStatus(http.StatusTeapot) })
-	app.Get("/:application/:profile/:label", func(c *fiber.Ctx) error { return c.SendStatus(http.StatusTeapot) })
+	app.Get("/:application/:profile", func(c fiber.Ctx) error { return c.SendStatus(http.StatusTeapot) })
+	app.Get("/:application/:profile/:label", func(c fiber.Ctx) error { return c.SendStatus(http.StatusTeapot) })
 
 	for _, path := range []string{"/api/v1/trusted-hosts", "/api/v1/openshift-routes", "/api/v1/public-services"} {
 		assert.Equal(t, http.StatusOK, statusOf(t, app, path), "GET %s", path)

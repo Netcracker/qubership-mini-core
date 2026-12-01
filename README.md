@@ -36,6 +36,7 @@ The parameters below configure the service itself.
 | Parameter | Default | Purpose |
 | --- | --- | --- |
 | `CONSUL_URL` | none | URL of the Consul server that stores the properties. The service does not start without it. |
+| `CONSUL_AUTH_MODE` | empty, which takes `M2M_AUTH_MODE` | How the service gets its Consul ACL tokens: `legacy`, `hybrid`, or `k8s`. Set it only for testing; a deployment sets `M2M_AUTH_MODE` alone. See [Consul access](core-legacy-api/docs/06-replacing-config-server.md#consul-access). |
 | `BASELINE_PROJ` | none | Namespace of a config-server whose `global` properties `tenant.default.id` and `bss.tenant.default-id` are copied to `global` when `global` does not have them. Unset, or an unreachable config-server, skips the copy. |
 | `DECLARATIVE_TENANT_ENABLED` | `false` | `true` turns on the tenant-manager and site-management read APIs, and renders the `tenant-manager` and `site-management` Services. See [Site-management read API](core-legacy-api/docs/07-site-management-read-api.md#enabling). |
 | `SERVICE_MESH_TYPE` | `Core` | `Istio` also renders the `HTTPRoute` resources of those two APIs when `DECLARATIVE_TENANT_ENABLED` is `true`. The gateway names are `ISTIO_PUBLIC_GATEWAY_NAME`, `ISTIO_PRIVATE_GATEWAY_NAME` and `INTERNAL_SERVICE_NAME`. |

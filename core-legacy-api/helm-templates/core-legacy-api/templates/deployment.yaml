@@ -75,10 +75,12 @@ spec:
         - name: topology
           configMap:
             name: topology
+{{ if include "core-legacy-api.declarativeTenantEnabled" . }}
         - name: tenants
           configMap:
             name: '{{ .Values.SERVICE_NAME }}-tenants'
             optional: true
+{{ end }}
         - name: pod-secrets
           projected:
             sources:
@@ -89,12 +91,14 @@ spec:
                           path: EMAIL_USER
                         - key: password
                           path: EMAIL_PASSWORD
+{{- if ne (include "coretpl.consulAuthMode" $) "k8s" }}
             - secret:
                       name: config-server-consul-token
                       optional: true
                       items:
                         - key: token
                           path: CONSUL_TOKEN
+{{- end }}
       containers:
         - name: '{{ .Values.SERVICE_NAME }}'
           image: '{{ .Values.IMAGE_REPOSITORY }}:{{ .Values.TAG }}'
@@ -116,9 +120,11 @@ spec:
             - name: topology
               mountPath: /etc/topology
               readOnly: true
+{{ if include "core-legacy-api.declarativeTenantEnabled" . }}
             - name: tenants
               mountPath: /etc/tenants
               readOnly: true
+{{ end }}
           args:
             - /app/core-legacy-api
           ports:

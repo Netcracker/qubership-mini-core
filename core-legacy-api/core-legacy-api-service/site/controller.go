@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 )
@@ -62,11 +62,11 @@ func (ctrl *Controller) Register(app *fiber.App) {
 
 // withRoutes reads the routes file for a handler. A file that cannot be read or parsed answers 500, as any failure to
 // build an answer did in site-management.
-func (ctrl *Controller) withRoutes(handler func(*fiber.Ctx, Routes) error) fiber.Handler {
-	return func(c *fiber.Ctx) error {
+func (ctrl *Controller) withRoutes(handler func(fiber.Ctx, Routes) error) fiber.Handler {
+	return func(c fiber.Ctx) error {
 		routes, err := Load(ctrl.path)
 		if err != nil {
-			ctrl.logger.ErrorC(c.UserContext(), "Cannot load the routes file: %v", err)
+			ctrl.logger.ErrorC(c.Context(), "Cannot load the routes file: %v", err)
 			return respondWithError(c, http.StatusInternalServerError, err.Error())
 		}
 		return handler(c, routes)
@@ -98,7 +98,7 @@ type Realms struct {
 // @Produce application/json
 // @Success 200 {object} Realms
 // @Router /api/v1/trusted-hosts [get]
-func (ctrl *Controller) GetTrustedHosts(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetTrustedHosts(c fiber.Ctx, routes Routes) error {
 	return c.Status(http.StatusOK).JSON(Realms{CloudCommon: routes.CloudCommon()})
 }
 
@@ -112,7 +112,7 @@ func (ctrl *Controller) GetTrustedHosts(c *fiber.Ctx, routes Routes) error {
 // @Success 200 {object} Realm
 // @Failure 500 {object} map[string]string
 // @Router /api/v1/trusted-hosts/{tenantId} [get]
-func (ctrl *Controller) GetTenantTrustedHosts(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetTenantTrustedHosts(c fiber.Ctx, routes Routes) error {
 	id := c.Params("tenantId")
 	t, found := ctrl.tenants.Snapshot().ByExternalID(id)
 	if !found {
@@ -140,7 +140,7 @@ func (ctrl *Controller) GetTenantTrustedHosts(c *fiber.Ctx, routes Routes) error
 // @Failure 400 {object} map[string]string
 // @Failure 404 {object} map[string]string
 // @Router /api/v1/annotated-routes [get]
-func (ctrl *Controller) GetAnnotatedRoutes(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetAnnotatedRoutes(c fiber.Ctx, routes Routes) error {
 	services, failure := ctrl.tenantServices(c, routes)
 	if failure != nil {
 		return respondWithError(c, failure.status, failure.message)
@@ -161,7 +161,7 @@ func (ctrl *Controller) GetAnnotatedRoutes(c *fiber.Ctx, routes Routes) error {
 // @Failure 400 {object} map[string]string
 // @Failure 404 {object} map[string]string
 // @Router /api/v1/identity-provider-route [get]
-func (ctrl *Controller) GetIdentityProviderRoute(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetIdentityProviderRoute(c fiber.Ctx, routes Routes) error {
 	services, failure := ctrl.tenantServices(c, routes)
 	if failure != nil {
 		return respondWithError(c, failure.status, failure.message)
@@ -189,7 +189,7 @@ func (ctrl *Controller) GetIdentityProviderRoute(c *fiber.Ctx, routes Routes) er
 // @Success 200 {array} Service
 // @Failure 500 {string} string
 // @Router /api/v1/tenants/current/services [get]
-func (ctrl *Controller) GetCurrentServices(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetCurrentServices(c fiber.Ctx, routes Routes) error {
 	owner := ""
 	if id := c.Get("Tenant"); id != "" {
 		t, found := ctrl.tenants.Snapshot().ByExternalID(id)
@@ -242,7 +242,7 @@ func newScheme(t tenant.Tenant, visible []Route) Scheme {
 
 // visibleTo are the routes a scheme lists for the tenant: its own and the general ones, or only its own when the caller
 // passes mergeGeneral=false.
-func visibleTo(c *fiber.Ctx, routes Routes, tenantID string) []Route {
+func visibleTo(c fiber.Ctx, routes Routes, tenantID string) []Route {
 	if c.Query("mergeGeneral") == "false" {
 		return routes.Own(tenantID)
 	}
@@ -268,7 +268,7 @@ func hasHost(routes []Route, host string) bool {
 // @Param mergeGeneral query boolean false "Merge the general routes into each scheme, default true"
 // @Success 200 {array} Scheme
 // @Router /api/v1/routes [get]
-func (ctrl *Controller) GetRoutes(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetRoutes(c fiber.Ctx, routes Routes) error {
 	schemes := []Scheme{}
 	for _, t := range ctrl.tenants.Snapshot().List() {
 		if t.ExternalID != nil {
@@ -289,7 +289,7 @@ func (ctrl *Controller) GetRoutes(c *fiber.Ctx, routes Routes) error {
 // @Success 200 {object} Scheme
 // @Failure 404 {object} map[string]string
 // @Router /api/v1/routes/{tenantId} [get]
-func (ctrl *Controller) GetTenantRoutes(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetTenantRoutes(c fiber.Ctx, routes Routes) error {
 	id := c.Params("tenantId")
 	t, found := ctrl.tenants.Snapshot().ByExternalID(id)
 	if !found {
@@ -312,7 +312,7 @@ func (ctrl *Controller) GetTenantRoutes(c *fiber.Ctx, routes Routes) error {
 // @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /api/v1/routes/{tenantId}/site [get]
-func (ctrl *Controller) GetSite(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetSite(c fiber.Ctx, routes Routes) error {
 	address := c.Get("url")
 	if address == "" {
 		return respondWithError(c, http.StatusBadRequest, "URL is not specified")
@@ -338,7 +338,7 @@ func (ctrl *Controller) GetSite(c *fiber.Ctx, routes Routes) error {
 // @Success 200 {array} Scheme
 // @Failure 400 {object} map[string]string
 // @Router /api/v1/search [get]
-func (ctrl *Controller) Search(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) Search(c fiber.Ctx, routes Routes) error {
 	address := c.Query("host")
 	if address == "" {
 		return respondWithError(c, http.StatusBadRequest, "No host specified")
@@ -371,7 +371,7 @@ func (ctrl *Controller) Search(c *fiber.Ctx, routes Routes) error {
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /api/v1/tenants/current/service/name [get]
-func (ctrl *Controller) GetServiceName(c *fiber.Ctx) error {
+func (ctrl *Controller) GetServiceName(c fiber.Ctx) error {
 	id := c.Get("Tenant")
 	if id == "" {
 		return respondWithError(c, http.StatusBadRequest, "Tenant id is not specified")
@@ -408,7 +408,7 @@ type ClusterRouteSpec struct {
 // @Produce application/json
 // @Success 200 {array} ClusterRoute
 // @Router /api/v1/openshift-routes [get]
-func (ctrl *Controller) GetOpenshiftRoutes(c *fiber.Ctx, routes Routes) error {
+func (ctrl *Controller) GetOpenshiftRoutes(c fiber.Ctx, routes Routes) error {
 	result := make([]ClusterRoute, 0, len(routes.Routes))
 	for _, route := range routes.Routes {
 		owner := route.Tenant
@@ -435,12 +435,12 @@ func (ctrl *Controller) GetOpenshiftRoutes(c *fiber.Ctx, routes Routes) error {
 // @Produce application/json
 // @Success 200 {array} Service
 // @Router /api/v1/public-services [get]
-func (ctrl *Controller) GetPublicServices(c *fiber.Ctx) error {
+func (ctrl *Controller) GetPublicServices(c fiber.Ctx) error {
 	return c.Status(http.StatusOK).JSON([]Service{})
 }
 
 // NotProvided answers 404 for a site-management endpoint that this API does not offer.
-func (ctrl *Controller) NotProvided(c *fiber.Ctx) error {
+func (ctrl *Controller) NotProvided(c fiber.Ctx) error {
 	return respondWithError(c, http.StatusNotFound, "This site-management endpoint is not provided")
 }
 
@@ -450,7 +450,7 @@ type httpError struct {
 }
 
 // tenantServices is the part of annotated-routes and identity-provider-route that finds the tenant and its services.
-func (ctrl *Controller) tenantServices(c *fiber.Ctx, routes Routes) ([]Service, *httpError) {
+func (ctrl *Controller) tenantServices(c fiber.Ctx, routes Routes) ([]Service, *httpError) {
 	id := c.Query("tenantId")
 	if id == "" {
 		return nil, &httpError{http.StatusBadRequest, "No tenantId specified"}
@@ -484,6 +484,6 @@ func notPresent(tenantID string) string {
 }
 
 // respondWithError answers in the shape site-management used for every error.
-func respondWithError(c *fiber.Ctx, status int, message string) error {
+func respondWithError(c fiber.Ctx, status int, message string) error {
 	return c.Status(status).JSON(fiber.Map{"error": message})
 }

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 )
@@ -34,9 +34,9 @@ func NewController(source SnapshotSource) *Controller {
 // @Param routes query boolean false "Ignored, accepted for compatibility"
 // @Success 200 {array} Tenant "All tenants"
 // @Router /api/v4/tenant-manager/manage/tenants [get]
-func (ctrl *Controller) GetTenants(c *fiber.Ctx) error {
+func (ctrl *Controller) GetTenants(c fiber.Ctx) error {
 	tenants := ctrl.source.Snapshot().List()
-	ctrl.logger.DebugC(c.UserContext(), "Returning %d tenants", len(tenants))
+	ctrl.logger.DebugC(c.Context(), "Returning %d tenants", len(tenants))
 	return c.Status(http.StatusOK).JSON(tenants)
 }
 
@@ -51,12 +51,12 @@ func (ctrl *Controller) GetTenants(c *fiber.Ctx) error {
 // @Failure 400 {string} string "ObjectId is not a UUID"
 // @Failure 404 {string} string "No tenant with that identifier"
 // @Router /api/v4/tenant-manager/manage/tenants/{objectId} [get]
-func (ctrl *Controller) GetTenantByExternalID(c *fiber.Ctx) error {
+func (ctrl *Controller) GetTenantByExternalID(c fiber.Ctx) error {
 	objectID := c.Params("objectId")
-	ctrl.logger.DebugC(c.UserContext(), "Looking up tenant by objectId=%s", objectID)
+	ctrl.logger.DebugC(c.Context(), "Looking up tenant by objectId=%s", objectID)
 
 	if _, err := uuid.Parse(objectID); err != nil {
-		ctrl.logger.DebugC(c.UserContext(), "ObjectId=%s is not a UUID", objectID)
+		ctrl.logger.DebugC(c.Context(), "ObjectId=%s is not a UUID", objectID)
 		c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSON)
 		return c.Status(http.StatusBadRequest).
 			SendString(fmt.Sprintf(`{"errorMessage": "ObjectId = %s is not valid"}`, objectID))
@@ -64,7 +64,7 @@ func (ctrl *Controller) GetTenantByExternalID(c *fiber.Ctx) error {
 
 	tenant, found := ctrl.source.Snapshot().ByExternalID(objectID)
 	if !found {
-		ctrl.logger.DebugC(c.UserContext(), "No tenant with objectId=%s", objectID)
+		ctrl.logger.DebugC(c.Context(), "No tenant with objectId=%s", objectID)
 		c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
 		return c.Status(http.StatusNotFound).
 			SendString(fmt.Sprintf("Tenant with objectId = %s was not found", objectID))
@@ -83,16 +83,16 @@ func (ctrl *Controller) GetTenantByExternalID(c *fiber.Ctx) error {
 // @Success 200 {string} string "Tenant externalId"
 // @Failure 404 {string} string ""
 // @Router /api/v4/tenant-manager/registration/tenants [get]
-func (ctrl *Controller) FindTenantIDByDNS(c *fiber.Ctx) error {
+func (ctrl *Controller) FindTenantIDByDNS(c fiber.Ctx) error {
 	dns := c.Query("dns")
 	if dns == "" {
-		ctrl.logger.DebugC(c.UserContext(), "No dns parameter supplied")
+		ctrl.logger.DebugC(c.Context(), "No dns parameter supplied")
 		return sendEmptyNotFound(c)
 	}
 
 	tenant, found := ctrl.source.Snapshot().ByDNS(dns)
 	if !found || tenant.ExternalID == nil {
-		ctrl.logger.DebugC(c.UserContext(), "No tenant found for dns=%s", dns)
+		ctrl.logger.DebugC(c.Context(), "No tenant found for dns=%s", dns)
 		return sendEmptyNotFound(c)
 	}
 
@@ -102,7 +102,7 @@ func (ctrl *Controller) FindTenantIDByDNS(c *fiber.Ctx) error {
 
 // sendEmptyNotFound answers 404 with no body at all. SendString is used rather than SendStatus, which would write the
 // status text "Not Found" into the body.
-func sendEmptyNotFound(c *fiber.Ctx) error {
+func sendEmptyNotFound(c fiber.Ctx) error {
 	c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
 	return c.Status(http.StatusNotFound).SendString("")
 }
