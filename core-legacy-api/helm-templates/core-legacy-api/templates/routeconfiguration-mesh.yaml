@@ -21,8 +21,8 @@ spec:
         version: '{{ .Chart.Version }}'
         routes:
           - destination:
-              cluster: "config-server"
-              endpoint: "http://config-server:8080"
+              cluster: "tenant-manager"
+              endpoint: "http://tenant-manager:8080"
             rules:
               - match:
                   prefix: /api/v4/tenant-manager
