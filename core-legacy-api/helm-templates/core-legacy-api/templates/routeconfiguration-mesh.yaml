@@ -1,0 +1,95 @@
+{{- if and (eq .Values.SERVICE_MESH_TYPE "Core") (empty .Values.BASELINE_ORIGIN) }}
+# Core mesh: the routes are declared here and reconciled by core-operator, the same object the runtime registrar would
+# post to control-plane (`/api/v3/routes`). Shaped like tenant-manager's own route types: internal sees every path,
+# private sees manage and registration, public sees registration. A satellite renders none of these.
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: RouteConfiguration
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-tenant-manager-internal-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'core-operator'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  gateways: [ "internal-gateway-service" ]
+  virtualServices:
+    - name: "internal-gateway-service"
+      hosts: [ "*" ]
+      routeConfiguration:
+        version: '{{ .Values.DEPLOYMENT_VERSION }}'
+        routes:
+          - destination:
+              cluster: "tenant-manager"
+              endpoint: "http://tenant-manager:8080"
+            rules:
+              - match:
+                  prefix: /api/v4/tenant-manager
+                allowed: true
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: RouteConfiguration
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-tenant-manager-private-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'core-operator'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  gateways: [ "private-gateway-service" ]
+  virtualServices:
+    - name: "private-gateway-service"
+      hosts: [ "*" ]
+      routeConfiguration:
+        version: '{{ .Values.DEPLOYMENT_VERSION }}'
+        routes:
+          - destination:
+              cluster: "tenant-manager"
+              endpoint: "http://tenant-manager:8080"
+            rules:
+              - match:
+                  prefix: /api/v4/tenant-manager/manage
+                allowed: true
+              - match:
+                  prefix: /api/v4/tenant-manager/registration
+                allowed: true
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: RouteConfiguration
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-tenant-manager-public-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'core-operator'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  gateways: [ "public-gateway-service" ]
+  virtualServices:
+    - name: "public-gateway-service"
+      hosts: [ "*" ]
+      routeConfiguration:
+        version: '{{ .Values.DEPLOYMENT_VERSION }}'
+        routes:
+          - destination:
+              cluster: "tenant-manager"
+              endpoint: "http://tenant-manager:8080"
+            rules:
+              - match:
+                  prefix: /api/v4/tenant-manager/registration
+                allowed: true
+{{- end }}

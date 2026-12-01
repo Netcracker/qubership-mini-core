@@ -180,13 +180,24 @@ The routes follow tenant-manager's route types, and their mechanism follows the 
 | `/api/v4/tenant-manager/manage` | `PRIVATE` | `private-gateway-service`, `internal-gateway-service` |
 | `/api/v4/tenant-manager/registration` | `PUBLIC` | `public-gateway-service`, `private-gateway-service`, `internal-gateway-service` |
 
-In `Core` (the default) the service registers those three routes with Control Plane at startup through
-`qubership-core-lib-go-rest-utils`' route registrar, the platform mechanism tenant-manager and the other Cloud Core
-services use; the chart renders no route resource. In `Istio` the registrar is a no-op and the chart renders three
-`HTTPRoute` resources shaped like tenant-manager's own. `SERVICE_MESH_TYPE` selects the mode and is passed to the process
-as an environment variable.
+In `Core` (the default) the chart declares those three routes as `Mesh` resources with `subKind: RouteConfiguration`, one
+per gateway; core-operator reconciles them into Control Plane, the declarative form the platform's charts use. In `Istio`
+the chart renders three `HTTPRoute` resources shaped like tenant-manager's own. Nothing is registered from the process, so
+the two mechanisms never write the same routes twice. `SERVICE_MESH_TYPE` selects the mode.
 
-The public registration route is what domain-resolver-frontend calls for `?dns=`.
+Both route sets point at the `tenant-manager` Service on port 8080, which selects the same pods as `config-server`. That
+name is the one direct consumers such as maas-agent resolve, and it is also the name the clients' `Context` and the
+gateway backends use.
+
+The name `tenant-manager` is fixed on purpose. It is the alias that direct consumers and the gateway backends call, and
+the name the old tenant-manager release used; the deployment pipeline's `DEPLOYMENT_RESOURCE_NAME` for this release is
+`core-legacy-api-v1`, so the alias cannot follow it. `DEPLOYMENT_VERSION` - set by the pipeline, `v1` in Cloud Core -
+goes into the `version` of the Core route configuration, the field Control Plane uses to tie routes to a deployment.
+Empty, the default here, is what the runtime registrar sent, because the Deployment does not export
+`deployment.version`.
+
+The public registration route is what domain-resolver-frontend calls for `?dns=`; identity-provider reaches the
+registration route and the manage route through the internal gateway.
 
 ### Baseline and satellite
 
@@ -196,8 +207,8 @@ When `BASELINE_ORIGIN` is empty - a baseline - the chart renders the `tenant-man
 
 When `BASELINE_ORIGIN` is set - a satellite - the chart renders no route resource and only an `ExternalName` Service
 `tenant-manager`, created as a `pre-install,pre-upgrade` Helm hook, that resolves to
-`tenant-manager.<BASELINE_CONTROLLER|BASELINE_ORIGIN>.svc.cluster.local`. The process also skips route registration,
-because the tenant API belongs to the baseline. The Deployment still runs, since the same pods serve the Config Server
+`tenant-manager.<BASELINE_CONTROLLER|BASELINE_ORIGIN>.svc.cluster.local`. The tenant API belongs to the baseline, so
+neither mesh type publishes routes here. The Deployment still runs, since the same pods serve the Config Server
 API, so the tenant handlers answer on the pod address but not by the `tenant-manager` name.
 
 The tenants file stays deployment-owned and optional in both modes.

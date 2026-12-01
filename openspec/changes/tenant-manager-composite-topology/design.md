@@ -21,7 +21,7 @@ satellite as well. Only the tenant-manager surface has to follow the baseline.
 **Goals:**
 
 - In a satellite, `tenant-manager:8080` SHALL reach the baseline's instance, exactly as it did with tenant-manager.
-- In a satellite, the local process SHALL neither register gateway routes nor publish any.
+- In a satellite, the local chart SHALL publish no gateway route in either mesh type.
 - The baseline behaviour SHALL not change.
 
 **Non-Goals:**
@@ -46,20 +46,19 @@ the rest of the release is applied, and other releases that resolve `tenant-mana
 `templates/service.yaml` keeps `config-server` unconditional and renders `tenant-manager` only when `BASELINE_ORIGIN` is
 empty, mirroring tenant-manager's `service.yaml`. On a satellite the stub is the only object with that name.
 
-### D3. The process skips registration in a satellite
+### D3. No route resource in a satellite
 
-Core-mode routes are registered by the process, so the chart cannot suppress them with a template condition. The
-Deployment exports `BASELINE_ORIGIN` and `RegisterGatewayRoutes` returns before it builds a registrar when it is set.
-A satellite would otherwise register routes to a local API whose tenant list is empty, taking `/api/v4/tenant-manager`
-away from the baseline on the satellite's own gateways.
+Every Core-mode route is declared by `templates/routeconfiguration-mesh.yaml`, so the satellite check is the same chart
+condition the Istio template uses: `empty .Values.BASELINE_ORIGIN`. A satellite would otherwise publish routes to a local
+API whose tenant list is empty, taking `/api/v4/tenant-manager` away from the baseline on the satellite's own gateways.
 
-Rejected: registering the same routes in every namespace. The routes would resolve to the local Service (the stub, on a
+Rejected: rendering the same routes in every namespace. They would resolve to the local Service (the stub, on a
 satellite), so every satellite's control-plane would carry a duplicate of the composite's route set, and any namespace
 without the tenants file would answer empty.
 
 ### D4. No HTTPRoute in a satellite
 
-`templates/httproute.yaml` gains `empty .Values.BASELINE_ORIGIN` to its guard, as tenant-manager's route templates have.
+`templates/httproute.yaml` carries the same `empty .Values.BASELINE_ORIGIN` guard, as tenant-manager's route templates do.
 Istio route publication is the baseline's job.
 
 ### D5. The read API stays reachable on the pod

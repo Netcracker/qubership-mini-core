@@ -5,8 +5,8 @@
 ### Requirement: Baseline renders the tenant-manager Service and routes
 
 When `BASELINE_ORIGIN` is empty the chart SHALL render the `tenant-manager` Service on port 8080 and expose the read API
-as `tenant-manager-gateway-routes` specifies: three route types registered with control-plane in Core mode, or three
-`HTTPRoute` resources in Istio mode.
+as `tenant-manager-gateway-routes` specifies: three `Mesh` resources in Core mode, or three `HTTPRoute` resources in
+Istio mode.
 
 #### Scenario: Baseline Service
 
@@ -17,7 +17,7 @@ as `tenant-manager-gateway-routes` specifies: three route types registered with 
 
 - **WHEN** the chart is rendered on a baseline
 - **THEN** the Istio route set SHALL render when `SERVICE_MESH_TYPE=Istio`
-- **AND** the process SHALL register the three routes when `SERVICE_MESH_TYPE=Core`
+- **AND** the Core route set SHALL render when `SERVICE_MESH_TYPE=Core`
 
 ### Requirement: Satellite resolves tenant-manager to the baseline
 
@@ -50,18 +50,18 @@ whose `externalName` is `tenant-manager.<BASELINE_CONTROLLER>.svc.cluster.local`
 
 ### Requirement: No routes are published from a satellite
 
-On a satellite the chart SHALL render no `HTTPRoute`, and the process SHALL skip route registration entirely, because the
-tenant API belongs to the baseline.
+On a satellite the chart SHALL render no route resource in either mesh type, because the tenant API belongs to the
+baseline.
 
 #### Scenario: Istio satellite renders no routes
 
 - **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio` and `BASELINE_ORIGIN` set
 - **THEN** the output SHALL contain no `HTTPRoute`
 
-#### Scenario: Core satellite registers nothing
+#### Scenario: Core satellite renders no routes
 
-- **WHEN** the process starts with `BASELINE_ORIGIN` set
-- **THEN** it SHALL NOT build a route registrar or call control-plane
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core` and `BASELINE_ORIGIN` set
+- **THEN** the output SHALL contain no `Mesh` resource
 
 #### Scenario: Satellite awareness comes from the environment
 

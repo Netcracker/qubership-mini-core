@@ -9,6 +9,10 @@ LOG_LEVEL: "info"
 
 SERVICE_NAME: "core-legacy-api"
 
+# Version recorded on the Core mesh routes. The deployment pipeline sets it (v1 in Cloud Core); empty is what the
+# runtime registrar sent, because the Deployment does not export `deployment.version`.
+DEPLOYMENT_VERSION: ''
+
 TRACING_ENABLED: false
 TRACING_HOST: 'nc-diagnostic-agent'
 TRACING_SAMPLER_RATELIMITING: 10
