@@ -11,7 +11,7 @@ suspended, updated or deleted here.
 | `GET` | `/api/v4/tenant-manager/registration/tenants?dns={dns}` | `externalId` by name or domain name |
 | `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/name` | tenant name by `externalId`, as a raw string |
 
-Everything else tenant-manager offers is absent: `/watch`, the registration `POST`, the per-field endpoints
+Everything else tenant-manager offers is absent: the registration `POST`, the per-field endpoints
 (`/domainName`, `/namespace`), `/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under
 `/manage`.
 
@@ -103,6 +103,36 @@ An `id` that matches no tenant, and one that is not a UUID at all, answer `404` 
 $ curl -s localhost:8080/api/v4/tenant-manager/registration/tenants/11111111-1111-1111-1111-111111111111/name
 There is no tenant with such id
 ```
+
+## Change stream
+
+`GET /api/v4/tenant-manager/watch` is a WebSocket carrying SockJS frames around STOMP, which is what the consumers'
+clients speak. Any path below it is accepted, because the clients append `<server>/<session>/websocket` to the URL they
+are configured with. A request without the upgrade headers answers `400`.
+
+The exchange is the one tenant-manager serves:
+
+| Direction | Frame |
+| --- | --- |
+| server, on upgrade | `o` |
+| client | `CONNECT` |
+| server | `CONNECTED` |
+| client | `SUBSCRIBE` to `/channels/tenants` |
+| server | `MESSAGE` with `{"type":"SUBSCRIBED","tenants":[…]}` |
+| server, on a tenants file change | `MESSAGE` with `{"type":"MODIFIED","tenants":[tenant]}` |
+| client | `DISCONNECT` with a `receipt` header |
+| server | `RECEIPT` with `receipt-id` |
+| server, while idle | `h` every 25 seconds |
+
+Three behaviours a consumer should know:
+
+- A tenant that appears is announced as `MODIFIED`, never as `CREATED`: the MaaS client drops `CREATED`, so its tenant
+  list would never gain the tenant. site-management upserts on every event that is not `DELETED`, and control-plane
+  ignores the event type altogether.
+- Nothing is announced when a tenant leaves the file, and a reload that changes nothing sends nothing. A consumer that
+  has to be sure takes the next `SUBSCRIBED` snapshot, which a reconnect always delivers.
+- A subscriber that falls behind by more than 64 events is disconnected rather than slowing the reload for everyone; its
+  client reconnects and receives a fresh snapshot.
 
 ## The tenants file
 

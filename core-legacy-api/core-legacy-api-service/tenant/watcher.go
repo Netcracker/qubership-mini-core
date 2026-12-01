@@ -27,6 +27,8 @@ func (s *Store) Watch(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			// Shutdown: closing the sessions makes every client retry against another replica or the restarted pod.
+			s.hub.closeAll()
 			return
 
 		case event, ok := <-watcher.Events:

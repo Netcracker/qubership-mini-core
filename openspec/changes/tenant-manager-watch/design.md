@@ -20,8 +20,8 @@ See `proposal.md` - Why. What shapes the approach, read from the consumers' code
 
 **Goals:**
 
-- A subscriber gets the current tenant list once, then every `CREATED` and `MODIFIED` event that follows from a tenants
-  file change, over the protocol its client already speaks.
+- A subscriber gets the current tenant list once, then every `MODIFIED` event that follows from a tenants file change, over
+  the protocol its client already speaks.
 - One protocol implementation, verified against the consumer's own client library.
 - No new moving parts: no external broker, no persistence, no chart change.
 
@@ -34,29 +34,33 @@ See `proposal.md` - Why. What shapes the approach, read from the consumers' code
 
 ## Decisions
 
-### D1. Implement the SockJS subset and the STOMP subset by hand
+### D1. Write the SockJS envelope, reuse the STOMP engine
 
-The protocol surface is small and fixed by the clients: `o`, `h`, `a[…]`, `c[…]` in one direction and a JSON array of
-frames in the other; `CONNECT`, `SUBSCRIBE`, `UNSUBSCRIBE`, `DISCONNECT`, `RECEIPT`, `ERROR` from STOMP. Roughly 200 lines
-with a byte-level test each.
+The transport half is ours: `o`, `h`, `a[…]` in one direction and a JSON array of frames in the other. The STOMP half is
+`github.com/go-stomp/stomp/v3/server/client`, which is the server's per-connection engine: it takes the `net.Conn` we give
+it, parses frames, negotiates `CONNECT`→`CONNECTED`, answers receipts, sends `ERROR` and allocates message ids.
 
-Alternatives rejected, all checked on pkg.go.dev:
+The two halves meet in a `net.Conn` adapter (~75 lines): `Read` unwraps `a[…]`, skips `h` and joins an array of frames;
+`Write` buffers until the NUL, drops the engine's lone `\n` heartbeat and emits one `a[…]` message per frame.
 
-- `github.com/igm/sockjs-go/v3` — SockJS only, BSD-3, 49 importers, last release Nov 2023. Its WebSocket transport
-  upgrades through gorilla, which needs an `http.Hijacker` that the Fiber adaptor does not provide; the polling
-  transports do not need one, but the clients only ever use `/websocket`. It still leaves every STOMP frame to write.
-- `github.com/eminaktas/sockjs-stomp-go-server` — covers both layers, MIT, which is the shape we need; but one author,
-  nine commits, no tagged release, last commit Feb 2024, no importers, so adopting it means owning it anyway, with worse
-  provenance than code we write and test here.
-- `github.com/go-stomp/stomp/v3/server` — maintained (v3.2.1, Oct 2026, Apache-2.0) and a real STOMP server with topics
-  and subscriptions, but shaped as a TCP broker (`Serve(net.Listener)`, queues, acknowledgements). Serving it from our
-  HTTP port means a fake listener fed with connections taken out of an upgrade, plus the WebSocket and SockJS framing on
-  top - the hard half rebuilt to use a fraction of the library.
-- Plain STOMP over WebSocket, which these clients cannot read.
-- A Vert.x-equivalent embedded broker, a large dependency for a single topic.
+Two behaviours of the engine had to be neutralised, both found by running it:
 
-None of them removes the SockJS envelope worth having, and the envelope plus the five commands the clients use is
-smaller than any of these integrations.
+- it writes STOMP heartbeats whenever the client declares one, and a `\n` prefix would make the client drop the next
+  frame;
+- it derives a read deadline from the heartbeat the client declares, and these clients declare `heart-beat:10000,10000`
+  and never send one, so an idle stream would be closed after ~20 s.
+
+`sockjsConn` drops the lone `\n` and ignores the read deadline; SockJS liveness is our own `h` frame every 25 s, which
+also keeps intermediaries with an idle timeout from closing a silent watch.
+
+Alternatives rejected:
+
+- writing the STOMP subset by hand - ~70 lines of codec and a five-command switch we would own and test forever;
+- `github.com/igm/sockjs-go/v3` - its WebSocket transport upgrades through gorilla and needs an `http.Hijacker` that the
+  Fiber adaptor does not provide; its `sockjs.Session` is a message interface, so go-stomp would still need a second
+  adapter;
+- `github.com/eminaktas/sockjs-stomp-go-server` - covers both layers, but one author, no release, no importers;
+- plain STOMP over WebSocket - these clients cannot read it.
 
 ### D2. Transport on Fiber's fasthttp context
 
@@ -72,8 +76,11 @@ Nothing else writes to the connection, which keeps frame boundaries intact. Subs
 `id → destination`, and events are fanned out by the registry into each session's queue.
 
 The queue is bounded (64 events). A subscriber that falls behind is closed rather than slowing the reload or the other
-subscribers: on overflow the writer is told to finish, the session writes `c[3000,"subscriber is too slow"]` and closes,
-and the client reconnects and receives a fresh snapshot.
+subscribers: the hub closes its socket, the client reconnects and receives a fresh snapshot. No SockJS close frame is
+sent, because the consumers' client does nothing with `c[…]`.
+
+The snapshot for a new subscription travels through the same queue, so it cannot be overtaken by a broadcast that
+happens between `SUBSCRIBE` and the snapshot.
 
 ### D4. Events come from the snapshot diff inside the store's reload
 
@@ -103,11 +110,12 @@ only writer is an operator editing a ConfigMap.
 | --- | --- |
 | server, on upgrade | `o` |
 | client | `["CONNECT\naccept-version:…\nheart-beat:…\n\n\u0000"]` |
-| server | `a["CONNECTED\nversion:1.2\nheart-beat:0,0\nsession:<uuid>\n\n\u0000"]` |
+| server | `a["CONNECTED\nversion:1.2\nserver:stompd/…\nheart-beat:…\n\n\u0000"]` |
 | client | `["SUBSCRIBE\nid:<uuid>\ndestination:/channels/tenants\n\n\u0000"]` |
 | server | `a["MESSAGE\nsubscription:<uuid>\nmessage-id:<n>\ndestination:/channels/tenants\n\n{\"type\":\"SUBSCRIBED\",\"tenants\":[…]}\u0000"]` |
 | client | `["DISCONNECT\nreceipt:<uuid>\n\n\u0000"]` |
 | server | `a["RECEIPT\nreceipt-id:<uuid>\n\n\u0000"]` |
+| server, every 25 s | `h` |
 
 The frame text is a JSON string, so its newlines travel as `\n` escapes and the NUL terminator as `\u0000`; the client
 turns them back. The event body is `json.Marshal` output - one line, no indentation - because the client's parser keeps
@@ -116,10 +124,10 @@ session still writes `h` every 25 s as a SockJS keep-alive for idle connections 
 
 ### D7. Lifecycle
 
-The registry lives with the store in `tenant`, is created in `lib/runner.go` next to it, and closes on shutdown: every
-session receives `c[3000,"service is shutting down"]` and the sockets close, so clients reconnect to another replica or a
-restarted pod. Sessions are also removed from the registry on any read or write error, so a dead connection cannot
-accumulate in the fan-out.
+The registry lives with the store in `tenant`, is created when the store is created, and closes on shutdown from the
+store's watcher loop: every session's socket is closed, so clients reconnect to another replica or a restarted pod.
+Sessions are also removed from the registry on any read or write error, so a dead connection cannot accumulate in the
+fan-out.
 
 ### D8. Verification against the real client
 
@@ -154,7 +162,7 @@ unchanged, removal), and for the fan-out (two subscribers, eviction of a slow on
 
 ## Open Questions
 
-- Whether the heartbeat interval (25 s) and the queue size (64) suit the production deployment; both are constants, and
-  only the second is likely to need tuning.
+- Whether the queue size (64) suits the production deployment; it is a constant, and the only value likely to need
+  tuning.
 - Whether any consumer needs to be told about a tenant leaving the file after all; that would add a `DELETED` event and a
   requirement to decide how a removal is detected.

@@ -26,7 +26,7 @@ Properties that are already stored keep their values. See
 | [Array keys](core-legacy-api/docs/04-array-keys.md) | Keys such as `list[0]` in the JSON and YAML formats |
 | [Request and response samples](core-legacy-api/docs/05-request-response-samples.md) | One request and response per endpoint |
 | [Replacing config-server](core-legacy-api/docs/06-replacing-config-server.md) | What a deployment that replaces config-server with `core-legacy-api` has to check: Kubernetes resource names, Consul access, Helm parameters, endpoints, API behavior, metrics, health, and tracing |
-| [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints, the tenants file they are served from, its reload, and the tenant fields |
+| [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints and the `/watch` change stream, the tenants file they are served from, its reload, and the tenant fields |
 
 ## Deployment parameters
 
@@ -45,7 +45,8 @@ The parameters below configure the service itself.
 | `HTTP_BUFFER_HEADER_MAX_SIZE` | `10240` | Largest request header the service accepts, in bytes. Also written to `global` as `http.buffer.header.max.size`. |
 
 The Deployment also mounts a `<SERVICE_NAME>-tenants` ConfigMap, provided by the deployment rather than this chart, at
-`/etc/tenants`. The service serves the tenants from it and follows its changes; the mount is optional. See
+`/etc/tenants`. The service serves the tenants from it, follows its changes and streams them on
+`/api/v4/tenant-manager/watch`; the mount is optional. See
 [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
 
 These parameters only set default properties, which are written when the property is not stored yet. The properties
