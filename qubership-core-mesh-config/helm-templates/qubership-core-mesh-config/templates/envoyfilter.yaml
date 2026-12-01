@@ -1,0 +1,45 @@
+{{- if eq .Values.SERVICE_MESH_TYPE "Istio" }}
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: hcm-global-settings
+  labels:
+    deployer.cleanup/allow: "true"
+    {{- include "mesh.labels" (dict "root" . "name" "hcm-global-settings" "processedByOperator" true) | nindent 4 }}
+spec:
+  targetRefs:
+    - name: {{ .Values.ISTIO_PUBLIC_GATEWAY_NAME }}
+      kind: Gateway
+      group: gateway.networking.k8s.io
+    - name: {{ .Values.ISTIO_PRIVATE_GATEWAY_NAME }}
+      kind: Gateway
+      group: gateway.networking.k8s.io
+    - name: {{ .Values.ISTIO_EGRESS_GATEWAY_NAME }}
+      kind: Gateway
+      group: gateway.networking.k8s.io
+    - name: {{ .Values.WAYPOINT_NAME }}
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  configPatches:
+    - applyTo: NETWORK_FILTER
+      match:
+        listener:
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+      patch:
+        operation: MERGE
+        value:
+          typed_config:
+            '@type': type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+            server_header_transformation: PASS_THROUGH
+            preserve_external_request_id: true
+            generate_request_id: true
+            request_id_extension:
+              typed_config:
+                '@type': type.googleapis.com/envoy.extensions.request_id.uuid.v3.UuidRequestIdConfig
+                pack_trace_reason: false
+                use_request_id_for_trace_sampling: false
+            stream_idle_timeout: 120s
+            request_timeout: 120s
+{{- end }}

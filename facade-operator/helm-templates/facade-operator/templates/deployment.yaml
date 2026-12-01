@@ -1,0 +1,327 @@
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: "{{ .Values.SERVICE_NAME }}"
+  labels:
+    name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/instance: '{{ cat .Values.SERVICE_NAME "-" .Values.NAMESPACE | nospace | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: '{{ .Values.ARTIFACT_DESCRIPTOR_VERSION }}'
+    app.kubernetes.io/component: 'operator'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/technology: 'go'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+  annotations:
+    netcracker.cloud/start.stage: '1'
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    {{- if eq (default "" .Values.DEPLOYMENT_STRATEGY_TYPE) "recreate" }}
+    type: Recreate
+    {{- else if eq (default "" .Values.DEPLOYMENT_STRATEGY_TYPE) "best_effort_controlled_rollout" }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 80%
+    {{- else if eq (default "" .Values.DEPLOYMENT_STRATEGY_TYPE) "ramped_slow_rollout" }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- else if eq (default "" .Values.DEPLOYMENT_STRATEGY_TYPE) "custom_rollout" }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.DEPLOYMENT_STRATEGY_MAXSURGE | default "25%" }}
+      maxUnavailable: {{ .Values.DEPLOYMENT_STRATEGY_MAXUNAVAILABLE | default "25%" }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    {{- end }}
+  selector:
+    matchLabels:
+      app: '{{ .Values.SERVICE_NAME }}'
+  template:
+    metadata:
+      labels:
+        app: '{{ .Values.SERVICE_NAME }}'
+        name: '{{ .Values.SERVICE_NAME }}'
+        app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+        app.kubernetes.io/instance: '{{ cat .Values.SERVICE_NAME "-" .Values.NAMESPACE | nospace | trunc 63 | trimSuffix "-" }}'
+        app.kubernetes.io/version: '{{ .Values.ARTIFACT_DESCRIPTOR_VERSION }}'
+        app.kubernetes.io/component: 'operator'
+        app.kubernetes.io/part-of: 'Cloud-Core'
+        app.kubernetes.io/technology: 'go'
+    spec:
+      serviceAccountName: '{{ .Values.SERVICE_NAME }}'
+      volumes:
+        - name: client-credentials
+          secret:
+            secretName: "{{ .Values.SERVICE_NAME }}-client-credentials"
+        {{ if .Values.INTERNAL_TLS_ENABLED }}
+        - name: tls
+          secret:
+            secretName: '{{ .Values.SERVICE_NAME }}-tls'
+        {{ end }}
+{{ if .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}
+        - name: tmp
+          emptyDir: { }
+        - name: sslcerts
+          emptyDir: { }
+        - name: cacerts
+          emptyDir: { }
+{{ end }}
+        - name: projected-tokens
+          projected:
+            defaultMode: 292
+            sources:
+              - serviceAccountToken:
+                  path: netcracker/token
+                  audience: netcracker
+                  expirationSeconds: 600
+              - serviceAccountToken:
+                  path: dbaas/token
+                  audience: dbaas
+                  expirationSeconds: 600
+              - serviceAccountToken:
+                  path: maas/token
+                  audience: maas
+                  expirationSeconds: 600
+      containers:
+        - name: "{{ .Values.SERVICE_NAME }}"
+          image: '{{ .Values.IMAGE_REPOSITORY }}:{{ .Values.TAG }}'
+          args:
+            - /app/facade-operator-service
+          ports:
+            - name: web
+              containerPort: 8080
+              protocol: TCP
+            - name: tls
+              containerPort: 8443
+              protocol: TCP
+          env:
+            - name: M2M_AUTH_MODE
+              value: '{{ .Values.M2M_AUTH_MODE }}'
+            - name: CLOUD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: LOG_LEVEL
+              value: '{{ lower .Values.LOG_LEVEL }}'
+            - name: MICROSERVICE_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PAAS_PLATFORM
+              value: '{{ .Values.PAAS_PLATFORM }}'
+            - name: PAAS_VERSION
+              value: '{{ .Values.PAAS_VERSION }}'
+            - name: FACADE_GATEWAY_REPLICAS
+              value: '{{ .Values.FACADE_GATEWAY_REPLICAS }}'
+            - name: FACADE_GATEWAY_MEMORY_LIMIT
+              value: '{{ .Values.FACADE_GATEWAY_MEMORY_LIMIT }}'
+            - name: FACADE_GATEWAY_MEMORY_REQUEST
+              value: '{{ .Values.FACADE_GATEWAY_MEMORY_REQUEST }}'
+            - name: FACADE_GATEWAY_CPU_LIMIT
+              value: '{{ .Values.FACADE_GATEWAY_CPU_LIMIT }}'
+            - name: FACADE_GATEWAY_CPU_REQUEST
+              value: '{{ .Values.FACADE_GATEWAY_CPU_REQUEST }}'
+            - name: FACADE_GATEWAY_CONCURRENCY
+              value: '0'
+            - name: PEER_NAMESPACE
+              value: {{ .Values.PEER_NAMESPACE }}
+            - name: CONTROLLER_NAMESPACE
+              value: '{{ .Values.CONTROLLER_NAMESPACE }}'
+            - name: INGRESS_CLASS
+              value: {{ .Values.INGRESS_CLASS }}
+            - name: GW_INGRESS_ANNOTATIONS
+              value: {{ .Values.GW_INGRESS_ANNOTATIONS | quote }}
+            - name: GATEWAY_SYSTEM_TYPE
+              value: '{{ .Values.GATEWAY_SYSTEM_TYPE }}'
+            - name: GATEWAY_SYSTEM_NAMESPACE
+              value: '{{ .Values.GATEWAY_SYSTEM_NAMESPACE }}'
+            - name: GATEWAY_SYSTEM_NAME
+              value: '{{ .Values.GATEWAY_SYSTEM_NAME }}'
+            - name: HTTP_ROUTE_REQUEST_IDLE_TIMEOUT
+              value: '{{ .Values.HTTP_ROUTE_REQUEST_IDLE_TIMEOUT }}'
+            - name: HTTP_ROUTE_CUSTOM_FILTERS
+              value: {{ .Values.HTTP_ROUTE_CUSTOM_FILTERS | toJson | quote }}
+            - name: FACADE_GATEWAY_TERMINATION_GRACE_PERIOD_S
+              value: '{{ .Values.FACADE_GATEWAY_TERMINATION_GRACE_PERIOD_S }}'
+            - name: GATEWAY_HPA_MIN_REPLICAS
+              value: '{{ .Values.GATEWAY_HPA_MIN_REPLICAS }}'
+            - name: GATEWAY_HPA_MAX_REPLICAS
+              value: '{{ .Values.GATEWAY_HPA_MAX_REPLICAS }}'
+            - name: GATEWAY_HPA_AVERAGE_UTILIZATION_TARGET_PERCENT
+              value: '{{ .Values.GATEWAY_HPA_AVERAGE_UTILIZATION_TARGET_PERCENT }}'
+            - name: GATEWAY_HPA_SELECT_POLICY
+              value: '{{ .Values.GATEWAY_HPA_SELECT_POLICY }}'
+            - name: GATEWAY_HPA_SCALE_UP_STABILIZATION_WINDOW_SECONDS
+              value: '{{ .Values.GATEWAY_HPA_SCALE_UP_STABILIZATION_WINDOW_SECONDS }}'
+            - name: GATEWAY_HPA_SCALE_UP_PERCENT_VALUE
+              value: '{{ .Values.GATEWAY_HPA_SCALE_UP_PERCENT_VALUE }}'
+            - name: GATEWAY_HPA_SCALE_UP_PERCENT_PERIOD_SECONDS
+              value: '{{ .Values.GATEWAY_HPA_SCALE_UP_PERCENT_PERIOD_SECONDS }}'
+            - name: GATEWAY_HPA_SCALE_UP_PODS_VALUE
+              value: '{{ .Values.GATEWAY_HPA_SCALE_UP_PODS_VALUE }}'
+            - name: GATEWAY_HPA_SCALE_UP_PODS_PERIOD_SECONDS
+              value: '{{ .Values.GATEWAY_HPA_SCALE_UP_PODS_PERIOD_SECONDS }}'
+            - name: GATEWAY_HPA_SCALE_DOWN_STABILIZATION_WINDOW_SECONDS
+              value: '{{ .Values.GATEWAY_HPA_SCALE_DOWN_STABILIZATION_WINDOW_SECONDS }}'
+            - name: GATEWAY_HPA_SCALE_DOWN_PERCENT_VALUE
+              value: '{{ .Values.GATEWAY_HPA_SCALE_DOWN_PERCENT_VALUE }}'
+            - name: GATEWAY_HPA_SCALE_DOWN_PERCENT_PERIOD_SECONDS
+              value: '{{ .Values.GATEWAY_HPA_SCALE_DOWN_PERCENT_PERIOD_SECONDS }}'
+            - name: GATEWAY_HPA_SCALE_DOWN_PODS_VALUE
+              value: '{{ .Values.GATEWAY_HPA_SCALE_DOWN_PODS_VALUE }}'
+            - name: GATEWAY_HPA_SCALE_DOWN_PODS_PERIOD_SECONDS
+              value: '{{ .Values.GATEWAY_HPA_SCALE_DOWN_PODS_PERIOD_SECONDS }}'
+            - name: ARTIFACT_DESCRIPTOR_VERSION
+              value: '{{ .Values.ARTIFACT_DESCRIPTOR_VERSION }}'
+            - name: IP_STACK
+              value: '{{ .Values.IP_STACK }}'
+            - name: IP_BIND
+              value: '{{ if eq .Values.IP_STACK "v6" }} "::" {{ else }} "0.0.0.0" {{ end }}'
+            - name: MONITORING_ENABLED
+              value: '{{ .Values.MONITORING_ENABLED }}'
+            - name: TRACING_ENABLED
+              value: '{{ .Values.TRACING_ENABLED }}'
+            - name: TRACING_HOST
+              value: '{{ .Values.TRACING_HOST }}'
+            - name: TRACING_SAMPLER_RATELIMITING
+              value: '{{ .Values.TRACING_SAMPLER_RATELIMITING }}'
+            - name: MAX_CONCURRENT_RECONCILES
+              value: '{{ .Values.MAX_CONCURRENT_RECONCILES }}'
+            - name: GOGC
+              value: '{{ .Values.GOGC }}'
+            - name: CLOUD_TOPOLOGY_KEY
+              value: '{{ .Values.CLOUD_TOPOLOGY_KEY }}'
+            - name: XDS_CLUSTER_HOST
+              value: '{{ .Values.XDS_CLUSTER_HOST }}'
+            - name: XDS_CLUSTER_PORT
+              value: '{{ .Values.XDS_CLUSTER_PORT }}'
+            - name: ISSUER_GROUP
+              value: '{{ .Values.ISSUER_GROUP }}'
+            - name: ISSUER_KIND
+              value: '{{ .Values.ISSUER_KIND }}'
+            - name: ISSUER_NAME
+              value: '{{ .Values.ISSUER_NAME }}'
+            - name: INTERNAL_TLS_ENABLED
+              value: '{{ .Values.INTERNAL_TLS_ENABLED }}'
+            - name: TLS_SECRET
+              value: '/etc/tls'
+            - name: READONLY_CONTAINER_FILE_SYSTEM_ENABLED
+              value: '{{ .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}'
+{{- if .Values.CLOUD_TOPOLOGIES }}
+            - name: CLOUD_TOPOLOGIES_JSON_BASE64
+              value: {{ .Values.CLOUD_TOPOLOGIES | toJson | b64enc }}
+{{- end }}
+{{ if .Values.INTERNAL_TLS_ENABLED }}
+            - name: COMPOSITE_PLATFORM
+              value: '{{ not (empty (.Values.BASELINE_ORIGIN)) }}'
+            - name: BASELINE_PROJ
+              value: '{{ .Values.BASELINE_PROJ }}'
+            - name: X509_AUTHENTICATION_ENABLED
+              value: '{{ .Values.X509_AUTHENTICATION_ENABLED }}'
+{{ end }}
+            - name: K8S_SERVICE_TYPE
+              value: '{{ .Values.K8S_SERVICE_TYPE }}'
+            - name: SERVICE_MESH_TYPE
+              value: '{{ .Values.SERVICE_MESH_TYPE }}'
+            - name: CONSUL_ENABLED
+              value: '{{ .Values.CONSUL_ENABLED }}'
+                    {{ if .Values.CONSUL_ENABLED }}
+            - name: CONSUL_URL
+              value: '{{ .Values.CONSUL_URL }}'
+                    {{ end }}
+          resources:
+            requests:
+              cpu: {{ .Values.CPU_REQUEST }}
+              memory: {{ .Values.MEMORY_REQUEST }}
+            limits:
+              memory: {{ .Values.MEMORY_LIMIT }}
+              cpu: {{ .Values.CPU_LIMIT }}
+          livenessProbe:
+            failureThreshold: {{ ternary 3 .Values.PROBE_LIVENESS_FAILURE_THRESHOLD (lt (int .Values.PROBE_LIVENESS_FAILURE_THRESHOLD) 0) }}
+            httpGet:
+              path: /health
+              port: {{ if .Values.INTERNAL_TLS_ENABLED }} tls {{ else }} web {{ end }}
+              scheme: {{ if .Values.INTERNAL_TLS_ENABLED }} HTTPS {{ else }} HTTP {{ end }}
+            initialDelaySeconds: {{ ternary 10 .Values.PROBE_LIVENESS_INITIAL_DELAY_SECONDS (lt (int .Values.PROBE_LIVENESS_INITIAL_DELAY_SECONDS) 0) }}
+            periodSeconds: {{ ternary 5 .Values.PROBE_LIVENESS_PERIOD_SECONDS (lt (int .Values.PROBE_LIVENESS_PERIOD_SECONDS) 0) }}
+            timeoutSeconds: {{ ternary 5 .Values.PROBE_LIVENESS_TIMEOUT_SECONDS (lt (int .Values.PROBE_LIVENESS_TIMEOUT_SECONDS) 0) }}
+          readinessProbe:
+            failureThreshold: {{ ternary 15 .Values.PROBE_READINESS_FAILURE_THRESHOLD (lt (int .Values.PROBE_READINESS_FAILURE_THRESHOLD) 0) }}
+            httpGet:
+              path: /ready
+              port: {{ if .Values.INTERNAL_TLS_ENABLED }} tls {{ else }} web {{ end }}
+              scheme: {{ if .Values.INTERNAL_TLS_ENABLED }} HTTPS {{ else }} HTTP {{ end }}
+            initialDelaySeconds: {{ ternary 2 .Values.PROBE_READINESS_INITIAL_DELAY_SECONDS (lt (int .Values.PROBE_READINESS_INITIAL_DELAY_SECONDS) 0) }}
+            periodSeconds: {{ ternary 2 .Values.PROBE_READINESS_PERIOD_SECONDS (lt (int .Values.PROBE_READINESS_PERIOD_SECONDS) 0) }}
+            successThreshold: {{ ternary 1 .Values.PROBE_READINESS_SUCCESS_THRESHOLD (lt (int .Values.PROBE_READINESS_SUCCESS_THRESHOLD) 0) }}
+            timeoutSeconds: {{ ternary 5 .Values.PROBE_READINESS_TIMEOUT_SECONDS (lt (int .Values.PROBE_READINESS_TIMEOUT_SECONDS) 0) }}
+          startupProbe:
+            failureThreshold: {{ ternary 20 .Values.PROBE_STARTUP_FAILURE_THRESHOLD (lt (int .Values.PROBE_STARTUP_FAILURE_THRESHOLD) 0) }}
+            httpGet:
+              path: /ready
+              port: {{ if .Values.INTERNAL_TLS_ENABLED }} tls {{ else }} web {{ end }}
+              scheme: {{ if .Values.INTERNAL_TLS_ENABLED }} HTTPS {{ else }} HTTP {{ end }}
+            initialDelaySeconds: {{ ternary 5 .Values.PROBE_STARTUP_INITIAL_DELAY_SECONDS (lt (int .Values.PROBE_STARTUP_INITIAL_DELAY_SECONDS) 0) }}
+            periodSeconds: {{ ternary 2 .Values.PROBE_STARTUP_PERIOD_SECONDS (lt (int .Values.PROBE_STARTUP_PERIOD_SECONDS) 0) }}
+            timeoutSeconds: {{ ternary 5 .Values.PROBE_STARTUP_TIMEOUT_SECONDS (lt (int .Values.PROBE_STARTUP_TIMEOUT_SECONDS) 0) }}
+
+          securityContext:
+{{ if eq .Values.PAAS_PLATFORM "KUBERNETES" }}
+            runAsUser: 10001
+            runAsGroup: 10001
+{{ end }}
+            readOnlyRootFilesystem: {{ .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+{{ if .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}
+            - name: tmp
+              mountPath: /tmp
+            - name: sslcerts
+              mountPath: /etc/ssl/certs
+            - name: cacerts
+              mountPath: /usr/local/share/ca-certificates
+{{ end }}
+            - name: client-credentials
+              mountPath: "/etc/secret"
+              readOnly: true
+{{ if .Values.INTERNAL_TLS_ENABLED }}
+            - name: tls
+              mountPath: '/etc/tls'
+              readOnly: true
+{{ end }}
+            - name: projected-tokens
+              mountPath: /var/run/secrets/tokens
+              readOnly: true
+      topologySpreadConstraints:
+{{- if .Values.CLOUD_TOPOLOGIES }}
+{{- range $v := .Values.CLOUD_TOPOLOGIES }}
+        - topologyKey: {{ $v.topologyKey }}
+          maxSkew: {{ $v.maxSkew | default 1 }}
+          whenUnsatisfiable: {{ $v.whenUnsatisfiable | default "ScheduleAnyway" }}
+          labelSelector:
+            matchLabels:
+              name: "{{ $.Values.SERVICE_NAME }}"
+{{- end }}
+{{- else }}
+        - maxSkew: 1
+          topologyKey: "{{ .Values.CLOUD_TOPOLOGY_KEY }}"
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              name: "{{ .Values.SERVICE_NAME }}"
+{{- end }}

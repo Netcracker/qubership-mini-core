@@ -1,0 +1,82 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema",
+    "$id": "http://example.com/example.json",
+    "type": "object",
+    "title": "Scheme for Cloud Core app chart",
+    "default": {},
+    "definitions": {
+      "integerOrString": {
+        "anyOf": [
+          { "type": "integer" },
+          { "type": "string" }
+        ]
+      }
+    },
+    "properties": {
+      "properties": {
+        "SERVICE_NAME": {
+          "$id": "#/properties/SERVICE_NAME",
+          "type": "string",
+          "title": "The SERVICE_NAME schema",
+          "description": "Name of a service.",
+          "examples": [
+            "cloud-core-app-chart"
+          ],
+          "internal": true
+        },
+        "NAMESPACE": {
+          "$id": "#/properties/NAMESPACE",
+          "type": "string",
+          "title": "The NAMESPACE scheme",
+          "description": "The namespace it is going to be deployed.",
+          "internal": true
+        },
+        "DBAAS_LODB_PER_NAMESPACE_AUTOBALANCE_RULES": {
+          "$id": "#/properties/DBAAS_LODB_PER_NAMESPACE_AUTOBALANCE_RULES",
+          "type": "string",
+          "description": "Configuration of namespace autobalance rules in DBaaS",
+          "internal": true
+        },
+        "API_DBAAS_ADDRESS": {
+          "$id": "#/properties/API_DBAAS_ADDRESS",
+          "type": "string",
+          "description": "Internal DBaaS address inside cloud",
+          "internal": true
+        },
+        "DBAAS_OPERATOR_SERVICE_NAME": {
+          "$id": "#/properties/DBAAS_OPERATOR_SERVICE_NAME",
+          "type": "string",
+          "description": "ServiceAccount name of dbaas-operator, bound for Secret access in this namespace",
+          "default": "dbaas-operator",
+          "internal": true
+        },
+        "DBAAS_CLUSTER_DBA_CREDENTIALS_USERNAME": {
+          "$id": "#/properties/DBAAS_CLUSTER_DBA_CREDENTIALS_USERNAME",
+          "type": "string",
+          "title": "The DBAAS_CLUSTER_DBA_CREDENTIALS_USERNAME schema",
+          "description": "This credentials are for role cluster-dba.",
+          "default": "cluster-dba",
+          "internal": true
+        },
+        "DBAAS_CLUSTER_DBA_CREDENTIALS_PASSWORD": {
+          "$id": "#/properties/DBAAS_CLUSTER_DBA_CREDENTIALS_PASSWORD",
+          "type": "string",
+          "title": "The DBAAS_CLUSTER_DBA_CREDENTIALS_PASSWORD schema",
+          "description": "This credentials are for role cluster-dba.",
+          "default": "password",
+          "internal": true
+        },    
+        "DEPLOYMENT_SESSION_ID": {
+            "$id": "#/properties/DEPLOYMENT_SESSION_ID",
+            "description": "Unique identifier of deployment session used to track e2e deploy activity",
+            "examples":
+            [
+                "516736bf-d4b7-4900-beab-9599573ac8a8"
+            ],
+            "internal": true,
+            "title": "The DEPLOYMENT_SESSION_ID schema",
+            "type": "string"
+        }
+      }
+    }
+}  

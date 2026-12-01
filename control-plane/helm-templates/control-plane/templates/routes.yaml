@@ -1,0 +1,734 @@
+{{- if eq .Values.SERVICE_MESH_TYPE "Istio" }}
+# ==========================================
+# INTERNAL ROUTES
+# ==========================================
+# Internal routes - control-plane
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-internal-routes'
+  labels:
+    app.kubernetes.io/name: '{{ printf "%s-internal-routes" .Values.SERVICE_NAME }}'
+    app.kubernetes.io/instance: '{{ printf "%s-internal-routes-%s" .Values.SERVICE_NAME .Values.NAMESPACE | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: "{{ .Chart.AppVersion }}"
+    app.kubernetes.io/component: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+spec:
+  parentRefs:
+    - name: {{ .Values.INTERNAL_SERVICE_NAME}}
+      kind: Service
+      group: ""
+      port: 8080
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/routes"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v1/routes/internal-gateway-service"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/routing/details"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/routing/details"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/routing/details"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/active-active"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/active-active"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/composite-platform/namespaces"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/composite-platform/namespaces"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/versions/microservices"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/versions/microservices"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/versions/registry"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/versions/registry"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/rate-limits"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/rate-limits"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/http-filters"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/http-filters"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/gateways/specs"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/gateways/specs"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/health"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+
+---
+# Internal routes - config-server
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: config-server-internal-routes
+  labels:
+    app.kubernetes.io/name: config-server-internal-routes
+    app.kubernetes.io/instance: '{{ printf "config-server-internal-routes-%s" .Values.NAMESPACE | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: "{{ .Chart.AppVersion }}"
+    app.kubernetes.io/component: 'config-server'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+spec:
+  parentRefs:
+    - name: {{ .Values.INTERNAL_SERVICE_NAME}}
+      kind: Service
+      group: ""
+      port: 8080
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/config-server"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: config-server
+          port: 8080
+          weight: 1
+
+---
+# ==========================================
+# PUBLIC ROUTES
+# ==========================================
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-public-routes'
+  labels:
+    app.kubernetes.io/name: '{{ printf "%s-public-routes" .Values.SERVICE_NAME }}'
+    app.kubernetes.io/instance: '{{ printf "%s-public-routes-%s" .Values.SERVICE_NAME .Values.NAMESPACE | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: "{{ .Chart.AppVersion }}"
+    app.kubernetes.io/component: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.ISTIO_PUBLIC_GATEWAY_NAME }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/routes"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v1/routes/public-gateway-service"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/ui"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/ui"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/health"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+---
+# ==========================================
+# PRIVATE ROUTES
+# ==========================================
+# Private routes - API v1/v2 and no API path
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-private-routes'
+  labels:
+    app.kubernetes.io/name: '{{ printf "%s-private-routes" .Values.SERVICE_NAME }}'
+    app.kubernetes.io/instance: '{{ printf "%s-private-routes-%s" .Values.SERVICE_NAME .Values.NAMESPACE | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: "{{ .Chart.AppVersion }}"
+    app.kubernetes.io/component: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.ISTIO_PRIVATE_GATEWAY_NAME }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/routes"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v1/routes/private-gateway-service"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/control-plane/routes/clusters"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v1/routes/clusters"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/control-plane/routes/route-configs"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v1/routes/route-configs"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/health"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/routes"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/routing/details"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/versions"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/versions/watch"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/promote"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/rollback"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/endpoints"
+        - path:
+            type: PathPrefix
+            value: "/api/v2/control-plane/load-balance"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+
+---
+# Private routes - API v3
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-private-routes-v3'
+  labels:
+    app.kubernetes.io/name: '{{ printf "%s-private-routes-v3" .Values.SERVICE_NAME }}'
+    app.kubernetes.io/instance: '{{ printf "%s-private-routes-v3-%s" .Values.SERVICE_NAME .Values.NAMESPACE | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: "{{ .Chart.AppVersion }}"
+    app.kubernetes.io/component: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.ISTIO_PRIVATE_GATEWAY_NAME }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/routing/details"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/routing/details"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/versions"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/versions"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/versions/microservices"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/versions/microservices"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/versions/watch"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/versions/watch"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/promote"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/promote"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/rollback"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/rollback"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/endpoints"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/endpoints"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/load-balance"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/load-balance"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/rate-limits"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/rate-limits"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/http-filters"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/http-filters"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/gateways/specs"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/gateways/specs"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/routes"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/routes"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/domains"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/domains"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/config"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/config"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+    
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/apply-config"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/apply-config"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v3/control-plane/"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/api/v3/"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ .Values.SERVICE_NAME }}
+          port: 8080
+          weight: 1
+---
+# Private routes - Config server
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: config-server-private-routes
+  labels:
+    app.kubernetes.io/name: 'config-server-private-routes'
+    app.kubernetes.io/instance: '{{ printf "config-server-private-routes-%s" .Values.NAMESPACE | trunc 63 | trimSuffix "-" }}'
+    app.kubernetes.io/version: "{{ .Chart.AppVersion }}"
+    app.kubernetes.io/component: 'config-server'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.ISTIO_PRIVATE_GATEWAY_NAME }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api/v1/config-server"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: "/"
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: config-server
+          port: 8080
+          weight: 1
+{{- end }}

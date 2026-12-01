@@ -1,0 +1,98 @@
+package com.netcracker.core.declarative.client.reconciler;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.netcracker.core.declarative.client.rest.*;
+import com.netcracker.core.declarative.resources.base.DeclarativeStatus;
+import com.netcracker.core.declarative.resources.base.Phase;
+import com.netcracker.core.declarative.resources.maas.Maas;
+import io.fabric8.kubernetes.api.model.runtime.RawExtension;
+import io.quarkus.test.InjectMock;
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import okhttp3.OkHttpClient;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@QuarkusTest
+class PoolingReconcilerTest {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    @Inject
+    MaaSReconciler maaSReconciler;
+
+    @InjectMock
+    @Named("maasHttpClient")
+    OkHttpClient maasHttpClient;
+
+    @Test
+    void reconcilePoolingFoundByTrackingId() throws Exception {
+        Maas maas = new Maas();
+        maas.setSpec(new RawExtension(Map.of("test-key", "test-value")));
+        DeclarativeStatus declarativeStatus = new DeclarativeStatus();
+        declarativeStatus.setTrackingId("test-tracking-id");
+        maas.setStatus(declarativeStatus);
+
+        DeclarativeResponse resp = new DeclarativeResponse();
+        resp.setStatus(ProcessStatus.COMPLETED);
+        resp.setTrackingId("test-tracking-id");
+        List<Condition> conditions = new ArrayList<>();
+        Condition condition = new Condition("conditionType", ProcessStatus.COMPLETED, "reason", "message");
+        conditions.add(condition);
+        resp.setConditions(conditions);
+        OkHttpMocks.stub(maasHttpClient, 200, OBJECT_MAPPER.writeValueAsString(resp));
+
+        maaSReconciler.reconcilePooling(maas);
+        assertEquals(Phase.UPDATED_PHASE, maas.getStatus().getPhase());
+        assertEquals(ProcessStatus.COMPLETED, maas.getStatus().getConditions().get("conditionType").getState());
+    }
+
+    @Test
+    void reconcilePoolingFoundByTrackingIdReturnsError() throws Exception {
+        Maas maas = new Maas();
+        maas.setSpec(new RawExtension(Map.of("test-key", "test-value")));
+        DeclarativeStatus declarativeStatus = new DeclarativeStatus();
+        declarativeStatus.setTrackingId("test-tracking-id");
+        maas.setStatus(declarativeStatus);
+
+        DeclarativeResponse resp = new DeclarativeResponse();
+        resp.setStatus(ProcessStatus.FAILED);
+        resp.setTrackingId("test-tracking-id");
+        List<Condition> conditions = new ArrayList<>();
+        Condition condition = new Condition("conditionType", ProcessStatus.FAILED, "reason", "message");
+        conditions.add(condition);
+        resp.setConditions(conditions);
+        OkHttpMocks.stub(maasHttpClient, 200, OBJECT_MAPPER.writeValueAsString(resp));
+
+        maaSReconciler.reconcilePooling(maas);
+        assertEquals(Phase.INVALID_CONFIGURATION, maas.getStatus().getPhase());
+        assertEquals(ProcessStatus.FAILED, maas.getStatus().getConditions().get("conditionType").getState());
+    }
+
+    @Test
+    void reconcilePoolingFoundByTrackingIdWaiting() throws Exception {
+        Maas maas = new Maas();
+        maas.setSpec(new RawExtension(Map.of("test-key", "test-value")));
+        DeclarativeStatus declarativeStatus = new DeclarativeStatus();
+        declarativeStatus.setTrackingId("test-tracking-id");
+        maas.setStatus(declarativeStatus);
+
+        DeclarativeResponse resp = new DeclarativeResponse();
+        resp.setStatus(ProcessStatus.IN_PROGRESS);
+        resp.setTrackingId("test-tracking-id");
+        List<Condition> conditions = new ArrayList<>();
+        Condition condition = new Condition("conditionType", ProcessStatus.IN_PROGRESS, "reason", "message");
+        conditions.add(condition);
+        resp.setConditions(conditions);
+        OkHttpMocks.stub(maasHttpClient, 200, OBJECT_MAPPER.writeValueAsString(resp));
+
+        maaSReconciler.reconcilePooling(maas);
+        assertEquals(Phase.WAITING_FOR_DEPENDS, maas.getStatus().getPhase());
+        assertEquals(ProcessStatus.IN_PROGRESS, maas.getStatus().getConditions().get("conditionType").getState());
+    }
+}

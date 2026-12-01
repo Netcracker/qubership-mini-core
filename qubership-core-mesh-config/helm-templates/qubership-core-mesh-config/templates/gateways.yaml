@@ -1,0 +1,98 @@
+{{- if eq .Values.SERVICE_MESH_TYPE "Istio" }}
+---
+{{ $publicGwName := .Values.ISTIO_PUBLIC_GATEWAY_NAME }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: '{{ $publicGwName }}'
+  annotations:
+    networking.istio.io/service-type: ClusterIP
+    proxy.istio.io/config: |
+      proxyHeaders:
+        server:
+          disabled: true
+        envoyDebugHeaders:
+          disabled: true
+        metadataExchangeHeaders:
+          mode: IN_MESH
+        attemptCount:
+          disabled: true
+  labels:
+    deployer.cleanup/allow: "true"
+    {{- include "mesh.labels.gateway" (dict "root" . "name" $publicGwName "processedByOperator" true) | nindent 4 }}
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: {{ printf "%s-pod-options" $publicGwName }}
+  listeners:
+    - name: http
+      port: 8080
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: All
+---
+{{ include "mesh.gateway.deploymentCustomizationMap" (dict
+  "name" $publicGwName
+  "values" (dict
+    "root" .
+    "replicas" .Values.REPLICAS
+    "cpuRequest" .Values.CPU_REQUEST
+    "cpuLimit" .Values.PUBLIC_GW_CPU_LIMIT
+    "memoryLimit" .Values.PUBLIC_GW_MEMORY_LIMIT
+    "topologies" .Values.CLOUD_TOPOLOGIES
+    "topologyKey" .Values.CLOUD_TOPOLOGY_KEY
+  )
+) }}
+---
+{{ $privateGwName := .Values.ISTIO_PRIVATE_GATEWAY_NAME }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: '{{ $privateGwName }}'
+  annotations:
+    networking.istio.io/service-type: ClusterIP
+    proxy.istio.io/config: |
+      proxyHeaders:
+        server:
+          disabled: true
+        envoyDebugHeaders:
+          disabled: true
+        metadataExchangeHeaders:
+          mode: IN_MESH
+        attemptCount:
+          disabled: true
+  labels:
+    deployer.cleanup/allow: "true"
+    {{- include "mesh.labels.gateway" (dict "root" . "name" $privateGwName "processedByOperator" true) | nindent 4 }}
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: {{ printf "%s-pod-options" $privateGwName }}
+  listeners:
+    - name: http
+      port: 8080
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: All
+---
+{{ include "mesh.gateway.deploymentCustomizationMap" (dict
+  "name" $privateGwName
+  "values" (dict
+    "root" .
+    "replicas" .Values.REPLICAS
+    "cpuRequest" .Values.CPU_REQUEST
+    "cpuLimit" .Values.PRIVATE_GW_CPU_LIMIT
+    "memoryLimit" .Values.PRIVATE_GW_MEMORY_LIMIT
+    "topologies" .Values.CLOUD_TOPOLOGIES
+    "topologyKey" .Values.CLOUD_TOPOLOGY_KEY
+  )
+) }}
+{{- end }}

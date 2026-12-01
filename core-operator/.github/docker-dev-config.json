@@ -1,0 +1,12 @@
+{
+    "components" : [
+      {
+        "name": "qubership-core-core-operator",
+        "file": "./Dockerfile",
+        "context": "./artifacts",
+        "download-artifact": true,
+        "download-artifact-path": "./artifacts"
+      }
+    ],
+    "platforms" : "linux/amd64,linux/arm64"
+  }

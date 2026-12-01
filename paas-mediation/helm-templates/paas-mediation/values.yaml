@@ -1,0 +1,38 @@
+# ============== DEPLOYMENT VARIABLES ============================
+INTERNAL_TLS_ENABLED: false
+MONITORING_ENABLED: true
+CLOUD_TOPOLOGY_KEY: kubernetes.io/hostname
+READONLY_CONTAINER_FILE_SYSTEM_ENABLED: true
+
+paasMediation:
+  readinessProbe:
+    initialDelaySeconds: 5
+    timeoutSeconds: 30
+  livenessProbe:
+    initialDelaySeconds: 180
+    timeoutSeconds: 30
+
+# ============== SERVICE VARIABLES ============================
+LOG_LEVEL: "info"
+
+TRACING_ENABLED: false
+TRACING_HOST: 'nc-diagnostic-agent'
+TRACING_SAMPLER_RATELIMITING: 10
+
+DISABLE_DEPRECATED_API: false
+CONSUL_ENABLED: false
+CONSUL_URL: ''
+
+K8S_SERVICE_TYPE: 'CLUSTER_IP'
+
+
+
+GATEWAY_SYSTEM_TYPE: "legacy-ingress"
+GATEWAY_SYSTEM_NAMESPACE: "gateway-system"
+GATEWAY_SYSTEM_NAME: "default-external-gateway"
+
+ISTIO_PRIVATE_GATEWAY_NAME: 'private-gateway'
+INTERNAL_SERVICE_NAME: "internal-gateway-service"
+SERVICE_MESH_TYPE: 'Core' # Options: Core, Istio
+
+M2M_AUTH_MODE: 'legacy' # Options: legacy, hybrid, k8s
