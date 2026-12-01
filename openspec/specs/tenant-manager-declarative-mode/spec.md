@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change tenant-manager-declarative-mode. Update Purpose after archive.
+Defines the `DECLARATIVE_TENANT_ENABLED` flag: on an environment whose tenants are declared by the deployment,
+core-legacy-api serves the tenant-manager API and publishes its Service and routes; everywhere else it does nothing of
+the kind and the original tenant-manager and site-management services keep the paths and the name.
 
 ## Requirements
 

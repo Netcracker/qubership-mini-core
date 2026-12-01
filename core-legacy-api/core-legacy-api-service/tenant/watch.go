@@ -232,13 +232,8 @@ func (s *session) messageFrame(e event) *frame.Frame {
 	return f
 }
 
-// Watch godoc
-// @Summary Tenant change stream
-// @Description WebSocket carrying SockJS frames around STOMP: SUBSCRIBED with the tenant list on subscribe, then a
-// @Description MODIFIED event per tenant that appears or changes. Tenants are never deleted, so a removal is visible
-// @Description only in the next snapshot.
-// @Tags Tenant Manager
-// @Router /api/v4/tenant-manager/watch [get]
+// Watch is the tenant change stream. It has no Swagger entry: the operation is a WebSocket upgrade, not a request a
+// Swagger UI can send.
 func (ctrl *Controller) Watch(c *fiber.Ctx) error {
 	if !websocket.FastHTTPIsWebSocketUpgrade(c.Context()) {
 		return c.Status(fiber.StatusBadRequest).SendString(`"Connection" header must be "Upgrade"`)

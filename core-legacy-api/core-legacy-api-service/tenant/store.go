@@ -30,7 +30,9 @@ func newSnapshot(tenants []Tenant) *snapshot {
 		if tenant.ExternalID != "" {
 			snapshot.byExternalID[strings.ToLower(tenant.ExternalID)] = tenant
 		}
-		snapshot.byDNS[strings.ToLower(tenant.Name)] = tenant
+		if tenant.Name != "" {
+			snapshot.byDNS[strings.ToLower(tenant.Name)] = tenant
+		}
 		if tenant.DomainName != "" {
 			snapshot.byDNS[strings.ToLower(tenant.DomainName)] = tenant
 		}
@@ -63,9 +65,13 @@ func newStore(path string) *Store {
 	return store
 }
 
-// List returns every tenant, in the order the tenants file lists them.
+// List returns every tenant, in the order the tenants file lists them. The slice is a copy: the snapshot behind it is
+// shared by every request and must not be mutable from outside.
 func (s *Store) List() []Tenant {
-	return s.current.Load().tenants
+	tenants := s.current.Load().tenants
+	result := make([]Tenant, len(tenants))
+	copy(result, tenants)
+	return result
 }
 
 // ByExternalID returns the tenant whose external id is id, ignoring case.

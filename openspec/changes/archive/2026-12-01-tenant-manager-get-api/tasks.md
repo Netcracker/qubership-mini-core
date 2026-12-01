@@ -61,3 +61,13 @@
 ## Workflow follow-up
 
 - Archive the change with `openspec archive tenant-manager-get-api` once the review is satisfied.
+
+## Review fixes
+
+- [x] 5.1 Answer the `400` of `GET /manage/tenants/{objectId}` from a struct through `c.JSON` instead of a hand-built
+      string, so a path value cannot produce invalid JSON; the body stays
+      `{"errorMessage":"ObjectId = <value> is not valid"}`
+- [x] 5.2 Return a copy from `Store.List`, so no caller can mutate the snapshot the store serves
+- [x] 5.3 Do not index an empty `name` in the DNS lookup, which would otherwise add a `""` key that matches nothing
+- [x] 5.4 Say in the doc and in the DNS requirement that a repeated `name` or `domainName` is served as written and
+      answered with the last entry, as a repeated `externalId` already is

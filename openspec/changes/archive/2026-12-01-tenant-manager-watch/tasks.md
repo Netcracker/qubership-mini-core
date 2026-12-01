@@ -47,3 +47,8 @@
 ## Workflow follow-up
 
 - Archive the change with `openspec archive tenant-manager-watch` once the review is satisfied.
+
+## Review fixes
+
+- [x] 5.1 Remove the swag annotation from `Watch`, which produced no Swagger entry because an upgrade has no response to
+      document; the handler keeps a plain comment

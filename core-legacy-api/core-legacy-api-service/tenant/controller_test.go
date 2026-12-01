@@ -116,7 +116,7 @@ func TestGetTenantByInvalidObjectID(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	assert.Contains(t, resp.Header.Get(fiber.HeaderContentType), fiber.MIMEApplicationJSON)
-	assert.Equal(t, `{"errorMessage": "ObjectId = foobar is not valid"}`, body)
+	assert.Equal(t, `{"errorMessage":"ObjectId = foobar is not valid"}`, body)
 }
 
 func TestGetTenantByUnknownObjectID(t *testing.T) {
