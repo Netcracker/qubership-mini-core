@@ -81,7 +81,7 @@ const docTemplate = `{
                     "400": {
                         "description": "ObjectId is not a UUID",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/tenant.invalidObjectID"
                         }
                     },
                     "404": {
@@ -178,7 +178,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/model.ApplicationWithProfiles"
+                                "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles"
                             }
                         }
                     },
@@ -995,7 +995,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "model.ApplicationWithProfiles": {
+        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles": {
             "type": "object",
             "properties": {
                 "name": {
@@ -1068,6 +1068,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "tenant.invalidObjectID": {
+            "type": "object",
+            "properties": {
+                "errorMessage": {
                     "type": "string"
                 }
             }
