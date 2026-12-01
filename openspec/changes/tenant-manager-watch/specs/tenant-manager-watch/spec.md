@@ -88,15 +88,16 @@ of the current snapshot in the same representation the read API serves: five fie
 
 ### Requirement: Change events
 
-On a reload that changes the tenants, the service SHALL send a `CREATED` event carrying the tenant for every tenant that
-appears for the first time and a `MODIFIED` event carrying the tenant for every tenant whose name, domain name or
-namespace changed. A reload that leaves the tenants unchanged SHALL send nothing. A tenant that disappears from the file
+On a reload that changes the tenants, the service SHALL send a `MODIFIED` event carrying the tenant for every tenant that
+appears for the first time and for every tenant whose name, domain name or namespace changed. `CREATED` SHALL NOT be
+sent: the MaaS client ignores it, so an appeared tenant would never reach that consumer. A reload that leaves the tenants
+unchanged SHALL send nothing. A tenant that disappears from the file
 SHALL NOT produce an event.
 
 #### Scenario: Tenant added
 
 - **WHEN** an entry is added to the tenants file and the service reloads it
-- **THEN** every subscriber receives one `CREATED` event carrying that tenant
+- **THEN** every subscriber receives one `MODIFIED` event carrying that tenant
 
 #### Scenario: Tenant changed
 
@@ -121,7 +122,7 @@ disconnected rather than slowing the others or blocking the reload.
 #### Scenario: Two subscribers
 
 - **WHEN** two clients subscribe and a tenant is added
-- **THEN** both receive the `CREATED` event
+- **THEN** both receive the `MODIFIED` event
 
 #### Scenario: Slow subscriber
 

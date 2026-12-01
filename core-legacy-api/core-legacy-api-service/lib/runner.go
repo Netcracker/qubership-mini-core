@@ -89,7 +89,7 @@ func RunService() {
 
 	tenantStore := tenant.NewStore()
 	go tenantStore.Watch(ctx)
-	tenant.NewController(tenantStore).RegisterRoutes(app)
+	registerTenantEndpoints(app, tenantStore)
 	tenant.RegisterGatewayRoutes()
 
 	configController := config.NewConfigPropertiesController(consulService)
@@ -126,6 +126,21 @@ func RunService() {
 	registerShutdownHooks()
 
 	server.StartServer(app, "http.server.bind")
+}
+
+func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
+	tenantController := tenant.NewController(store)
+
+	api := app.Group("/api/v4/tenant-manager")
+	api.Get("/manage/tenants", tenantController.GetTenants)
+	api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+	api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+	api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+
+	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children
+	// are both served.
+	api.Get("/watch", tenantController.Watch)
+	api.Get("/watch/*", tenantController.Watch)
 }
 
 func registerShutdownHooks() {

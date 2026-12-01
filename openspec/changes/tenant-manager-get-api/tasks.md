@@ -39,12 +39,11 @@
       bare `externalId` on a case-insensitive `name` or `domainName` match, `404` with an empty body on no match, on a
       match whose tenant has no `externalId`, on an empty `dns` and on a missing `dns`; verify with controller tests
       including the response content type and the absence of a trailing newline.
-- [x] 3.4 Register the routes in the package (`Controller.RegisterRoutes` mounts one group under
-      `/api/v4/tenant-manager`) and, in `lib/runner.go`, start/stop the store with the service context (no readiness
-      dependency); annotate the handlers for swaggo; verify by running the service with a tenants file and curling every
-      path, and by regenerating the swagger output and seeing those paths in `docs/swagger.json` (run swag from the module
-      root with `--generalInfo cmd/core-legacy-api-service/server.go`: the `//go:generate` line in `server.go` still
-      points at a path that the monorepo layout removed).
+- [x] 3.4 Register the routes in `lib/runner.go` under one `app.Group("/api/v4/tenant-manager")`, and start/stop the
+      store with the service context (no readiness dependency); annotate the handlers for swaggo; verify by running the
+      service with a tenants file and curling every path, and by regenerating the swagger output and seeing those paths
+      in `docs/swagger.json` (run swag from the module root with `--generalInfo cmd/core-legacy-api-service/server.go`:
+      the `//go:generate` line in `server.go` still points at a path that the monorepo layout removed).
 - [x] 3.5 Document the endpoints, the tenants file format, the reload behaviour and the field contract in
       `core-legacy-api/docs/07-tenant-manager-read-api.md` and link it from the README table; verify that every request
       and response sample in the page matches a `curl` against the running service.

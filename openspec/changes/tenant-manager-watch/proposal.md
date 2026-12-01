@@ -13,8 +13,9 @@ that stream unanswered, so those clients retry the connection forever and never 
   their own `<server>/<session>/websocket` suffix to the URL they are given.
 - Speak what the clients speak: a WebSocket carrying SockJS framing, with the STOMP subset they use - `CONNECT`,
   `SUBSCRIBE`, `UNSUBSCRIBE`, `DISCONNECT` and `RECEIPT`.
-- On `SUBSCRIBE /channels/tenants`, push the full tenant list once as a `SUBSCRIBED` event; afterwards push a `CREATED`
-  event for a tenant that appears in the tenants file and a `MODIFIED` event for a tenant whose values change.
+- On `SUBSCRIBE /channels/tenants`, push the full tenant list once as a `SUBSCRIBED` event; afterwards push a `MODIFIED`
+  event for a tenant that appears in the tenants file or whose values change. `CREATED` is never sent, because the MaaS
+  client drops it.
 - Carry the same tenant representation as the read API: the five fields, always present, never null.
 - Emit nothing for a reload that leaves the tenants unchanged, and announce nothing when an entry disappears from the
   file: tenants are not deleted, so a removal is visible only in the next `SUBSCRIBED` snapshot.

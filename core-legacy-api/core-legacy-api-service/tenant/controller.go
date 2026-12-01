@@ -8,9 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// apiPrefix is the tenant-manager path every endpoint of this package lives under.
-const apiPrefix = "/api/v4/tenant-manager"
-
 // tenantNameNotFound is the body tenant-manager answers when its id matches no tenant.
 const tenantNameNotFound = "There is no tenant with such id"
 
@@ -25,15 +22,6 @@ type Controller struct {
 
 func NewController(store *Store) *Controller {
 	return &Controller{store: store}
-}
-
-// RegisterRoutes mounts the read-only tenant-manager API on app.
-func (ctrl *Controller) RegisterRoutes(app *fiber.App) {
-	api := app.Group(apiPrefix)
-	api.Get("/manage/tenants", ctrl.GetTenants)
-	api.Get("/manage/tenants/:objectId", ctrl.GetTenantByExternalID)
-	api.Get("/registration/tenants", ctrl.FindTenantIDByDNS)
-	api.Get("/registration/tenants/:id/name", ctrl.GetTenantNameByExternalID)
 }
 
 // GetTenants godoc
