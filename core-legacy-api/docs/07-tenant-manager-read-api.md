@@ -140,19 +140,37 @@ is no property to override.
 ### Gateway routes
 
 The chart exposes the API through the `tenant-manager` Service on port 8080, which selects the same pods as
-`config-server`. That name is the one direct consumers such as maas-agent resolve, and it is the backend of every route.
+`config-server`. That name is the one direct consumers such as maas-agent resolve.
 
-The routes mirror tenant-manager's route types:
+The routes follow tenant-manager's route types, and their mechanism follows the mesh:
 
-| Paths | Gateways |
-|-------|----------|
-| `/api/v4/tenant-manager` (also `/watch`) | `internal-gateway-service` |
-| `/api/v4/tenant-manager/manage`, `/api/v4/tenant-manager/registration` | `private-gateway-service` |
-| `/api/v4/tenant-manager/registration` | `public-gateway-service` |
+| Paths | Route type | Gateways |
+|-------|------------|----------|
+| `/api/v4/tenant-manager` (also `/watch`) | `INTERNAL` | `internal-gateway-service` |
+| `/api/v4/tenant-manager/manage` | `PRIVATE` | `private-gateway-service`, `internal-gateway-service` |
+| `/api/v4/tenant-manager/registration` | `PUBLIC` | `public-gateway-service`, `private-gateway-service`, `internal-gateway-service` |
 
-`SERVICE_MESH_TYPE` selects the representation: `Core` (the default) renders `core.netcracker.com/v1` `Mesh` resources
-with `subKind: RouteConfiguration`; `Istio` renders `gateway.networking.k8s.io/v1` `HTTPRoute` resources. The public
-registration route is what domain-resolver-frontend calls for `?dns=`.
+In `Core` (the default) the service registers those three routes with Control Plane at startup through
+`qubership-core-lib-go-rest-utils`' route registrar, the platform mechanism tenant-manager and the other Cloud Core
+services use; the chart renders no route resource. In `Istio` the registrar is a no-op and the chart renders three
+`HTTPRoute` resources shaped like tenant-manager's own. `SERVICE_MESH_TYPE` selects the mode and is passed to the process
+as an environment variable.
+
+The public registration route is what domain-resolver-frontend calls for `?dns=`.
+
+### Baseline and satellite
+
+A composite satellite does not run its own tenant-manager: the name resolves to the baseline. The chart mirrors that.
+
+When `BASELINE_ORIGIN` is empty - a baseline - the chart renders the `tenant-manager` Service and publishes the routes.
+
+When `BASELINE_ORIGIN` is set - a satellite - the chart renders no route resource and only an `ExternalName` Service
+`tenant-manager`, created as a `pre-install,pre-upgrade` Helm hook, that resolves to
+`tenant-manager.<BASELINE_CONTROLLER|BASELINE_ORIGIN>.svc.cluster.local`. The process also skips route registration,
+because the tenant API belongs to the baseline. The Deployment still runs, since the same pods serve the Config Server
+API, so the tenant handlers answer on the pod address but not by the `tenant-manager` name.
+
+The tenants file stays deployment-owned and optional in both modes.
 
 The `tenant-manager` Service takes the name the old release used, so the old tenant-manager release must be removed before
 this chart is installed.
