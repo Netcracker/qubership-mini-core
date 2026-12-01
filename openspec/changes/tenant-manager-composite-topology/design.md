@@ -49,7 +49,7 @@ empty, mirroring tenant-manager's `service.yaml`. On a satellite the stub is the
 ### D3. The process skips registration in a satellite
 
 Core-mode routes are registered by the process, so the chart cannot suppress them with a template condition. The
-Deployment exports `BASELINE_ORIGIN` and `tenant.Satellite()` makes `RegisterRoutes` return before it builds a registrar.
+Deployment exports `BASELINE_ORIGIN` and `RegisterGatewayRoutes` returns before it builds a registrar when it is set.
 A satellite would otherwise register routes to a local API whose tenant list is empty, taking `/api/v4/tenant-manager`
 away from the baseline on the satellite's own gateways.
 

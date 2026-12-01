@@ -42,5 +42,5 @@ The tenant list stays deployment-owned and optional in both modes: the chart nei
 - New `templates/servicestub.yaml`: the satellite alias.
 - `templates/httproute.yaml`: also guarded by an empty `BASELINE_ORIGIN`.
 - `templates/deployment.yaml`: `BASELINE_ORIGIN` in the environment.
-- `core-legacy-api-service/tenant/routes.go`: `Satellite()` and the skip, with a unit test.
+- `core-legacy-api-service/tenant/routes.go`: the `BASELINE_ORIGIN` skip, with a unit test.
 - `core-legacy-api/docs/07-tenant-manager-read-api.md`: a baseline/satellite section.
