@@ -111,3 +111,14 @@ empty tenant list.
 The service reads `/etc/tenants/tenants.json` and re-reads it every 30 seconds as a fallback. Both values are defaults in
 `application.yaml`; the environment variables `TENANT_FILE` and `TENANT_RELOAD_INTERVAL` override them, and the chart
 sets neither, so changing them means changing the deployment.
+
+### Gateway routes
+
+The chart exposes the API on `internal-gateway-service` under the `/api/v4/tenant-manager` prefix, forwarding to the
+`config-server` Service on port 8080. `SERVICE_MESH_TYPE` selects the representation: `Core` (the default) renders a
+`core.netcracker.com/v1` `Mesh` with `subKind: RouteConfiguration`, `Istio` renders a `gateway.networking.k8s.io/v1`
+`HTTPRoute`. The prefix also covers `/api/v4/tenant-manager/watch`.
+
+The chart does not create a `tenant-manager` Service. A consumer that resolves `http://tenant-manager:8080` directly
+must use the gateway URL or have the deployment add the alias.
+

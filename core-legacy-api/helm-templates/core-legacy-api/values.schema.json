@@ -448,6 +448,18 @@
       "default": "CLUSTER_IP",
       "internal": true
     },
+    "SERVICE_MESH_TYPE": {
+      "$id": "#/properties/SERVICE_MESH_TYPE",
+      "type": "string",
+      "title": "The SERVICE_MESH_TYPE schema",
+      "description": "Service mesh type. Use `Core` for Cloud Core Mesh or `Istio` for Istio Ambient Mesh.",
+      "enum": [
+        "Istio",
+        "Core"
+      ],
+      "default": "Core",
+      "internal": true
+    },
     "HPA_ENABLED": {
       "$id": "#/properties/HPA_ENABLED",
       "$ref": "#/definitions/booleanOrString",
