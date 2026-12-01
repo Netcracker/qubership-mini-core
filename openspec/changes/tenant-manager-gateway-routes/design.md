@@ -3,8 +3,9 @@
 ## Technical approach
 
 The chart gets two small template files, each guarded by `SERVICE_MESH_TYPE`; no Go code changes, no new dependency and
-no startup side effect. Both route sets send `PathPrefix /api/v4/tenant-manager` to the `tenant-manager` Service on port
-8080, which selects the `core-legacy-api` pods. The existing `config-server` Service stays for the Config Server API.
+no startup side effect. They render tenant-manager's three route groups (internal, private, public) and send traffic to
+the `tenant-manager` Service on port 8080, which selects the `core-legacy-api` pods. The existing `config-server`
+Service stays for the Config Server API.
 
 ## Decisions
 
@@ -65,6 +66,10 @@ This mirrors `access-control`'s `ac-internal-gateway-mesh-routes`. The destinati
 the Deployment name, so traffic reaches a ready pod through the Service. `version` uses `.Chart.Version` because the
 chart has no `DEPLOYMENT_VERSION` value; it only needs to change with the release for blue-green bookkeeping.
 
+The same CR is rendered three times: on `internal-gateway-service` with the `/api/v4/tenant-manager` prefix, on
+`private-gateway-service` with `/api/v4/tenant-manager/manage` and `/api/v4/tenant-manager/registration`, and on
+`public-gateway-service` with `/api/v4/tenant-manager/registration`.
+
 Labels carry `deployer.cleanup/allow: "true"`, the deployment session id and `app.kubernetes.io/processed-by-operator:
 core-operator`, like the other Mesh CRs in the platform.
 
@@ -94,18 +99,29 @@ The platform rule for mesh/internal routes is a Service parentRef with no port: 
 `qubership-core-mesh-config` is created that way and shadows routes to the same Service that set a port. No `hostnames`
 are set, so every host that reaches the internal gateway matches.
 
+The same shape is rendered three times: parent Service `internal-gateway-service` with the broad prefix, parent Gateway
+`private-gateway` with `/manage` and `/registration`, and parent Gateway `public-gateway` with `/registration`.
+
 ### One prefix for REST and watch
 
 `/api/v4/tenant-manager` is a prefix of `/api/v4/tenant-manager/watch`, so a single rule also covers the WebSocket
 upgrade once the watch change lands. A gateway must forward `Connection: Upgrade`; Envoy does by default, and the
 `/watch` change has an end-to-end check for it.
 
-### Gateway choice
+### Gateway choice follows tenant-manager's route types
 
-Only `internal-gateway-service` is routed. BSS consumers call `http://internal-gateway-service:8080`, and the REST
-endpoints are internal APIs. `registration/tenants` was also reachable through the public gateway in tenant-manager; no
-consumer in these environments reads it from outside, so public/private routes stay out of this change and become a
-follow-up if a consumer appears.
+tenant-manager registers its controllers as `INTERNAL`, `PRIVATE` and `PUBLIC`:
+
+| Path | Route type | Gateways |
+|------|------------|----------|
+| `/api/v4/tenant-manager` (including `assets` and `watch`) | `INTERNAL` | internal |
+| `/api/v4/tenant-manager/manage` | `PRIVATE` | private + internal |
+| `/api/v4/tenant-manager/registration` | `PUBLIC` | public + private + internal |
+
+The chart reproduces that coverage. The public registration route is not optional: domain-resolver-frontend builds
+`/api/v4/tenant-manager/registration/tenants?dns=...` behind the public gateway. The private `manage` route keeps the
+tenant-administration path on the private gateway, as before. The internal route is a broad prefix, so it already covers
+the private and public paths on the internal gateway.
 
 ## Rejected alternatives
 
@@ -119,5 +135,4 @@ follow-up if a consumer appears.
 
 | Question | Owner |
 |----------|-------|
-| Does any consumer need `registration/tenants` on the public or private gateway? | Change author |
 | Which deployment config owns these routes if the release is installed outside this chart? | Deployment owner |

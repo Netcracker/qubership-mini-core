@@ -29,6 +29,10 @@ Not included, and deliberately so: tenant creation, activation, suspension, upda
 stream (`/watch`); the per-field registration endpoints (`/name`, `/domainName`, `/namespace`), the composite namespace
 list and the assets API. No endpoint returns `objectId`: it does not exist in the tenant data.
 
+Correction after this change was written: `/name` does have a consumer - identity-provider calls it through the internal
+gateway. `../tenant-manager-name-lookup` adds that endpoint to the same capability; `/domainName` and `/namespace` stay
+out.
+
 ## Capabilities
 
 ### New Capabilities

@@ -37,40 +37,60 @@ consumer that resolves `http://tenant-manager:8080` reaches the `core-legacy-api
 - **WHEN** a client calls `http://tenant-manager:8080/api/v4/tenant-manager/manage/tenants`
 - **THEN** the request SHALL reach the `core-legacy-api` pods
 
-### Requirement: Core gateway route
+### Requirement: Core gateway routes
 
-With `SERVICE_MESH_TYPE=Core` the chart SHALL render a `core.netcracker.com/v1` resource of `kind: Mesh` and
-`subKind: RouteConfiguration` that attaches to `internal-gateway-service` and forwards the matching paths to the
-`tenant-manager` Service on port 8080.
+With `SERVICE_MESH_TYPE=Core` the chart SHALL render a `Mesh`/`RouteConfiguration` for each of tenant-manager's route
+types: internal, private and public. Every destination SHALL be cluster `tenant-manager`, endpoint
+`http://tenant-manager:8080`.
 
-#### Scenario: Core route rendered
+#### Scenario: Internal route rendered
 
 - **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core`
-- **THEN** the output SHALL contain a `Mesh` resource with `subKind: RouteConfiguration`
-- **AND** its `gateways` SHALL include `internal-gateway-service`
-- **AND** its destination SHALL be cluster `tenant-manager`, endpoint `http://tenant-manager:8080`
+- **THEN** the output SHALL contain a `Mesh`/`RouteConfiguration` with `gateways` including `internal-gateway-service`
+- **AND** its rule SHALL match the prefix `/api/v4/tenant-manager`
 
-#### Scenario: Tenant-manager prefix matched
+#### Scenario: Private route rendered
 
-- **WHEN** the Core route rules are inspected
-- **THEN** they SHALL match the prefix `/api/v4/tenant-manager`
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core`
+- **THEN** the output SHALL contain a `Mesh`/`RouteConfiguration` with `gateways` including `private-gateway-service`
+- **AND** its rules SHALL match `/api/v4/tenant-manager/manage` and `/api/v4/tenant-manager/registration`
 
-### Requirement: Istio gateway route
+#### Scenario: Public route rendered
 
-With `SERVICE_MESH_TYPE=Istio` the chart SHALL render a `gateway.networking.k8s.io/v1` `HTTPRoute` whose parent is the
-`internal-gateway-service` Service and whose backend is the `tenant-manager` Service on port 8080.
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core`
+- **THEN** the output SHALL contain a `Mesh`/`RouteConfiguration` with `gateways` including `public-gateway-service`
+- **AND** its rule SHALL match `/api/v4/tenant-manager/registration`
 
-#### Scenario: Istio route rendered
+### Requirement: Istio gateway routes
+
+With `SERVICE_MESH_TYPE=Istio` the chart SHALL render three `gateway.networking.k8s.io/v1` `HTTPRoute` resources with the
+same coverage, all pointing at the `tenant-manager` Service on port 8080.
+
+#### Scenario: Internal route rendered
 
 - **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
-- **THEN** the output SHALL contain an `HTTPRoute`
-- **AND** its `parentRefs` SHALL be `{group: "", kind: Service, name: internal-gateway-service}` without a port
-- **AND** its backend SHALL be `{group: "", kind: Service, name: tenant-manager, port: 8080}`
+- **THEN** the internal `HTTPRoute` SHALL have parentRefs
+  `{group: "", kind: Service, name: internal-gateway-service}` without a port
+- **AND** its rule SHALL match `PathPrefix /api/v4/tenant-manager`
 
-#### Scenario: Tenant-manager prefix matched
+#### Scenario: Private route rendered
 
-- **WHEN** the Istio route rules are inspected
-- **THEN** they SHALL match the `PathPrefix /api/v4/tenant-manager`
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **THEN** the private `HTTPRoute` SHALL have parentRefs `{group: "gateway.networking.k8s.io", kind: Gateway,
+  name: private-gateway}`
+- **AND** its rules SHALL match `/api/v4/tenant-manager/manage` and `/api/v4/tenant-manager/registration`
+
+#### Scenario: Public route rendered
+
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **THEN** the public `HTTPRoute` SHALL have parentRefs `{group: "gateway.networking.k8s.io", kind: Gateway,
+  name: public-gateway}`
+- **AND** its rule SHALL match `/api/v4/tenant-manager/registration`
+
+#### Scenario: Every route uses the tenant-manager Service
+
+- **WHEN** any rendered route is inspected
+- **THEN** its backend SHALL be `{group: "", kind: Service, name: tenant-manager, port: 8080}`
 
 ### Requirement: Route covers the watch endpoint
 

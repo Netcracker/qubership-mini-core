@@ -16,37 +16,41 @@ Requirement: Tenant-manager Service
 - [x] 2.2 Verify with `helm template` that the Service renders with port and target port 8080 and the `core-legacy-api`
       pod selector
 
-## 3. Core route
+## 3. Core routes
 
-Requirement: Core gateway route
+Requirement: Core gateway routes
 
-- [x] 3.1 Add `templates/routeconfiguration-mesh.yaml` guarded by `SERVICE_MESH_TYPE == "Core"`: `Mesh`,
-      `subKind: RouteConfiguration`, `gateways: ["internal-gateway-service"]`, `PathPrefix /api/v4/tenant-manager` to
+- [x] 3.1 Internal `Mesh`/`RouteConfiguration` on `internal-gateway-service`: prefix `/api/v4/tenant-manager` to
       `tenant-manager:8080`
-- [x] 3.2 Verify with `helm template` that the Core resource renders with the guard on and does not render for `Istio`
+- [x] 3.2 Private `Mesh`/`RouteConfiguration` on `private-gateway-service`: prefixes `/api/v4/tenant-manager/manage` and
+      `/api/v4/tenant-manager/registration`
+- [x] 3.3 Public `Mesh`/`RouteConfiguration` on `public-gateway-service`: prefix
+      `/api/v4/tenant-manager/registration`
+- [x] 3.4 Verify with `helm template` that all three render under `SERVICE_MESH_TYPE=Core` and none under `Istio`
 
-## 4. Istio route
+## 4. Istio routes
 
-Requirement: Istio gateway route
+Requirement: Istio gateway routes
 
-- [x] 4.1 Add `templates/httproute.yaml` guarded by `SERVICE_MESH_TYPE == "Istio"`: `HTTPRoute` with a Service parentRef
-      `internal-gateway-service`, the same prefix and the `tenant-manager` backend
-- [x] 4.2 Verify with `helm template` that the `HTTPRoute` renders with the guard on and does not render for `Core`
+- [x] 4.1 Internal `HTTPRoute` with the `internal-gateway-service` Service parent and the `/api/v4/tenant-manager` prefix
+- [x] 4.2 Private `HTTPRoute` with the `private-gateway` Gateway parent and the `/manage` and `/registration` prefixes
+- [x] 4.3 Public `HTTPRoute` with the `public-gateway` Gateway parent and the `/registration` prefix
+- [x] 4.4 Verify with `helm template` that all three render under `SERVICE_MESH_TYPE=Istio` and none under `Core`
 
 ## 5. Documentation
 
-- [x] 5.1 Add a "Gateway routes" section to `core-legacy-api/docs/07-tenant-manager-read-api.md`, stating the prefix,
-      the two mesh types and the `tenant-manager` Service backend
+- [x] 5.1 Add a "Gateway routes" section to `core-legacy-api/docs/07-tenant-manager-read-api.md` with the three gateway
+      groups, the two mesh types and the `tenant-manager` Service backend
 
 ## 6. Verification
 
 - [x] 6.1 `helm template` in both modes: only the matching route set appears, the `tenant-manager` Service is present,
-      and both routes point at `tenant-manager:8080` with `/api/v4/tenant-manager`
+      and every route points at `tenant-manager:8080`
 - [x] 6.2 `helm lint` passes
 
 ## Out of scope
 
-- Public and private gateway routes.
+- The registration write endpoint (`POST /registration/tenants`).
 - Runtime registration through the Go library.
 - End-to-end checks through a live gateway, which belong to the watch change and the deployment.
 

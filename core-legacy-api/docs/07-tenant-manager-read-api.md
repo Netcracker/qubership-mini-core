@@ -9,9 +9,10 @@ suspended, updated or deleted here.
 | `GET` | `/api/v4/tenant-manager/manage/tenants` | every tenant |
 | `GET` | `/api/v4/tenant-manager/manage/tenants/{objectId}` | one tenant, matched by `externalId` |
 | `GET` | `/api/v4/tenant-manager/registration/tenants?dns={dns}` | `externalId` by name or domain name |
+| `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/name` | tenant name by `externalId`, as a raw string |
 
-Everything else tenant-manager offers is absent: `/watch`, the registration `POST`, the per-field endpoints (`/name`,
-`/domainName`, `/namespace`), `/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under
+Everything else tenant-manager offers is absent: `/watch`, the registration `POST`, the per-field endpoints
+(`/domainName`, `/namespace`), `/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under
 `/manage`.
 
 ## Tenant fields
@@ -27,8 +28,8 @@ leaves out is served as an empty string.
 | `namespace` | Namespace the tenant runs in. |
 | `status` | Always `ACTIVE`. The file cannot express any other status. |
 
-A tenant with an empty `externalId` is listed, but the other two endpoints cannot reach it: the identifier and the DNS
-lookup have nothing to return.
+A tenant with an empty `externalId` is listed, but the remaining endpoints cannot reach it: the identifier, DNS and
+name lookups have nothing to return.
 
 ## List tenants
 
@@ -76,6 +77,30 @@ $ curl -s 'localhost:8080/api/v4/tenant-manager/registration/tenants?dns=api-spe
 
 No match, an empty or absent `dns`, and a matched tenant without an `externalId` all answer `404` with an empty body.
 
+## Get a tenant name
+
+`GET /api/v4/tenant-manager/registration/tenants/{id}/name` matches `id` against `externalId` and answers with the
+tenant's `name` as a raw string: no quotes, no newline, no JSON encoding. The identifier is compared as a UUID, so its
+letter case does not matter.
+
+```
+$ curl -s localhost:8080/api/v4/tenant-manager/registration/tenants/38dd47ab-487f-4521-b74f-795fc41d5de0/name
+default
+```
+
+identity-provider is the consumer: it builds the realm-to-tenant-name cache at startup and resolves a realm again on a
+cache miss, with this path through the internal gateway.
+
+The answer carries tenant-manager's own content type, `application/json;charset=UTF-8`, although the body is not valid
+JSON: it is the bare string tenant-manager returns, and clients read it as text.
+
+An `id` that matches no tenant, and one that is not a UUID at all, answer `404` with tenant-manager's message:
+
+```
+$ curl -s localhost:8080/api/v4/tenant-manager/registration/tenants/11111111-1111-1111-1111-111111111111/name
+There is no tenant with such id
+```
+
 ## The tenants file
 
 The file is a JSON array. An entry may carry the four fields of the file format; unknown keys are ignored, and a
@@ -115,13 +140,19 @@ sets neither, so changing them means changing the deployment.
 ### Gateway routes
 
 The chart exposes the API through the `tenant-manager` Service on port 8080, which selects the same pods as
-`config-server`. That name is the one direct consumers such as maas-agent resolve, and it is also the backend of both
-route sets.
+`config-server`. That name is the one direct consumers such as maas-agent resolve, and it is the backend of every route.
 
-`SERVICE_MESH_TYPE` selects the route representation: `Core` (the default) renders a `core.netcracker.com/v1` `Mesh` with
-`subKind: RouteConfiguration` on `internal-gateway-service`; `Istio` renders a `gateway.networking.k8s.io/v1` `HTTPRoute`
-whose parent is the `internal-gateway-service` Service. Both match the `/api/v4/tenant-manager` prefix, which also covers
-`/api/v4/tenant-manager/watch`.
+The routes mirror tenant-manager's route types:
+
+| Paths | Gateways |
+|-------|----------|
+| `/api/v4/tenant-manager` (also `/watch`) | `internal-gateway-service` |
+| `/api/v4/tenant-manager/manage`, `/api/v4/tenant-manager/registration` | `private-gateway-service` |
+| `/api/v4/tenant-manager/registration` | `public-gateway-service` |
+
+`SERVICE_MESH_TYPE` selects the representation: `Core` (the default) renders `core.netcracker.com/v1` `Mesh` resources
+with `subKind: RouteConfiguration`; `Istio` renders `gateway.networking.k8s.io/v1` `HTTPRoute` resources. The public
+registration route is what domain-resolver-frontend calls for `?dns=`.
 
 The `tenant-manager` Service takes the name the old release used, so the old tenant-manager release must be removed before
 this chart is installed.
