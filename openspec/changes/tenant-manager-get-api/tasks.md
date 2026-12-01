@@ -3,8 +3,8 @@
 ## 1. Tenant model and loader
 
 - [x] 1.1 Add `tenant/model.go` with the `Tenant` type (`externalId`, `name`, `domainName`, `namespace` and a constant
-      `ACTIVE` status) and its JSON shape; verify with a unit test that marshalling a tenant with empty `externalId`,
-      `domainName` and `namespace` yields exactly five keys with `null` for those three and no `objectId`.
+      `ACTIVE` status) and its JSON shape; verify with a unit test that marshalling a tenant with no `externalId`,
+      `domainName` or `namespace` yields exactly five string keys, empty for those three, and no `objectId` or `null`.
 - [x] 1.2 Add `tenant/loader.go` that parses a JSON array from a path, lower-cases `name` and `domainName`, and drops
       entries with an empty `name`, a repeated non-empty `externalId`, or a `name`/`domainName` that collides
       case-insensitively with an earlier entry, logging one warning per dropped entry; verify with tests for each exclusion
@@ -19,12 +19,11 @@
 - [x] 2.2 Make the store keep the last good snapshot when a load fails, so an unreadable or malformed file never empties
       the served list; verify with a test that loads a valid file, then points the store at broken content and asserts the
       tenants are unchanged.
-- [x] 2.3 Add `tenant/watcher.go`: fsnotify on `filepath.Dir` of the file, 200 ms debounce, content hash to skip no-op
-      events, a ticker at the configured interval, and clean stop on context cancellation; promote
-      `github.com/fsnotify/fsnotify` to a direct dependency in `go.mod`; verify with a test that rewrites a file in a temp
-      directory and observes the new tenant within the test timeout, and with `go build ./...` and `go test ./...`
-      resolving the module as it stands. (`go mod tidy` is not used as the check: it also deletes sums this change does
-      not touch.)
+- [x] 2.3 Add `tenant/watcher.go`: fsnotify on `filepath.Dir` of the file, a re-read on every event, a ticker at the
+      configured interval, and a stop when the context is cancelled; promote `github.com/fsnotify/fsnotify` to a direct
+      dependency in `go.mod`; verify with a test that rewrites a file in a temp directory and observes the new tenant
+      within the test timeout, and with `go build ./...` and `go test ./...` resolving the module as it stands.
+      (`go mod tidy` is not used as the check: it also deletes sums this change does not touch.)
 - [x] 2.4 Read `tenant.file` and `tenant.reload.interval` through `configloader.GetOrDefaultString` with the documented
       defaults and add both defaults to `application.yaml`; verify with a test that sets the two environment variables
       and asserts the resolved values, and that the defaults apply when they are unset.

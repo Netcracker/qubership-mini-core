@@ -21,9 +21,7 @@ func newLoadedStore(t *testing.T, content string) (*Store, string) {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
 	store := NewStore(path)
-	published, err := store.Reload()
-	require.NoError(t, err)
-	require.True(t, published)
+	require.NoError(t, store.Reload())
 	return store, path
 }
 
@@ -94,42 +92,26 @@ func TestSnapshotByDNS(t *testing.T) {
 	}
 }
 
-func TestReloadSkipsUnchangedContent(t *testing.T) {
-	store, _ := newLoadedStore(t, twoTenants)
-
-	published, err := store.Reload()
-	require.NoError(t, err)
-	assert.False(t, published)
-}
-
-func TestReloadPublishesNewContent(t *testing.T) {
+func TestReloadReplacesTheSnapshot(t *testing.T) {
 	store, path := newLoadedStore(t, twoTenants)
 
 	require.NoError(t, os.WriteFile(path, []byte(`[{"name": "only"}]`), 0o600))
-	published, err := store.Reload()
-	require.NoError(t, err)
-	require.True(t, published)
+	require.NoError(t, store.Reload())
 
 	tenants := store.Snapshot().List()
 	require.Len(t, tenants, 1)
 	assert.Equal(t, "only", tenants[0].Name)
 }
 
-func TestReloadKeepsPreviousSnapshotOnBrokenContent(t *testing.T) {
+func TestReloadLeavesTheSnapshotOnFailure(t *testing.T) {
 	store, path := newLoadedStore(t, twoTenants)
 
 	require.NoError(t, os.WriteFile(path, []byte(`[{"name": `), 0o600))
-	published, err := store.Reload()
-	assert.Error(t, err)
-	assert.False(t, published)
-
+	assert.Error(t, store.Reload())
 	assert.Len(t, store.Snapshot().List(), 2)
 
 	require.NoError(t, os.Remove(path))
-	published, err = store.Reload()
-	assert.Error(t, err)
-	assert.False(t, published)
-
+	assert.Error(t, store.Reload())
 	assert.Len(t, store.Snapshot().List(), 2)
 }
 
@@ -138,8 +120,7 @@ func TestSnapshotIsImmutable(t *testing.T) {
 	before := store.Snapshot()
 
 	require.NoError(t, os.WriteFile(path, []byte(`[{"name": "only"}]`), 0o600))
-	_, err := store.Reload()
-	require.NoError(t, err)
+	require.NoError(t, store.Reload())
 
 	assert.Len(t, before.List(), 2, "a snapshot taken before the swap keeps its tenants")
 	assert.Len(t, store.Snapshot().List(), 1)
@@ -148,8 +129,6 @@ func TestSnapshotIsImmutable(t *testing.T) {
 func TestStartupWithMissingFile(t *testing.T) {
 	store := NewStore(filepath.Join(t.TempDir(), "absent.json"))
 
-	published, err := store.Reload()
-	assert.Error(t, err)
-	assert.False(t, published)
+	assert.Error(t, store.Reload())
 	assert.Equal(t, []Tenant{}, store.Snapshot().List())
 }

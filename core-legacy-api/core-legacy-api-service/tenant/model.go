@@ -4,12 +4,12 @@ package tenant
 // lifecycle state to read and every tenant is active.
 const StatusActive = "ACTIVE"
 
-// Tenant is a tenant as the read API presents it. Only Name is non-nullable: a tenant has no identity-provider id until
-// it is activated, and its domain name and namespace are set only on registration and update.
+// Tenant is a tenant as the read API presents it. Every field is always present in the response: a value the tenants file
+// leaves out is served as an empty string, never as null and never omitted.
 type Tenant struct {
-	ExternalID *string `json:"externalId"`
-	Name       string  `json:"name"`
-	DomainName *string `json:"domainName"`
-	Namespace  *string `json:"namespace"`
-	Status     string  `json:"status"`
+	ExternalID string `json:"externalId"`
+	Name       string `json:"name"`
+	DomainName string `json:"domainName"`
+	Namespace  string `json:"namespace"`
+	Status     string `json:"status"`
 }

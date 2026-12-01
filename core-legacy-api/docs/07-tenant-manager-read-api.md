@@ -16,18 +16,18 @@ Everything else tenant-manager offers is absent: `/watch`, the registration `POS
 
 ## Tenant fields
 
-Every tenant carries exactly these fields. Only `name` is non-nullable.
+Every tenant carries exactly these fields. Every field is always present and never `null`; a value the tenants file
+leaves out is served as an empty string.
 
-| Field | Null | Meaning |
-| --- | --- | --- |
-| `externalId` | yes | Tenant identity, the value the other services call their tenant id. Compared as a UUID. |
-| `name` | no | Tenant name; unique among the tenants, ignoring case. |
-| `domainName` | yes | Tenant domain name; shares the uniqueness of `name`. |
-| `namespace` | yes | Namespace the tenant runs in. |
-| `status` | no | Always `ACTIVE`. The file cannot express any other status. |
+| Field | Meaning |
+| --- | --- |
+| `externalId` | Tenant identity, the value the other services call their tenant id. Compared as a UUID. |
+| `name` | Tenant name; unique among the tenants, ignoring case. Never empty, because an entry without it is not served. |
+| `domainName` | Tenant domain name; shares the uniqueness of `name`. |
+| `namespace` | Namespace the tenant runs in. |
+| `status` | Always `ACTIVE`. The file cannot express any other status. |
 
-`externalId`, `domainName` and `namespace` are served as `null` when the file leaves them out or writes an empty string.
-A tenant without an `externalId` is listed, but the other two endpoints cannot reach it: the identifier and the DNS
+A tenant with an empty `externalId` is listed, but the other two endpoints cannot reach it: the identifier and the DNS
 lookup have nothing to return.
 
 ## List tenants
@@ -37,7 +37,7 @@ ignored: every tenant is `ACTIVE`, so `search=status=ACTIVE` selects everything,
 
 ```
 $ curl -s localhost:8080/api/v4/tenant-manager/manage/tenants
-[{"externalId":"38dd47ab-487f-4521-b74f-795fc41d5de0","name":"default","domainName":null,"namespace":null,"status":"ACTIVE"},
+[{"externalId":"38dd47ab-487f-4521-b74f-795fc41d5de0","name":"default","domainName":"","namespace":"","status":"ACTIVE"},
  {"externalId":"1eb04a1e-80da-413a-af2d-628960becca7","name":"probe","domainName":"api-spec-probe","namespace":"junit-in-k8s","status":"ACTIVE"}]
 ```
 

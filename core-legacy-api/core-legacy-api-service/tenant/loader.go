@@ -14,10 +14,10 @@ var logger = logging.GetLogger("TenantLoader")
 // entry is the on-disk shape of one tenant in the mounted file. It carries only what the file may define: status is not
 // read from the file, so a stray "status" key there cannot make a tenant look suspended.
 type entry struct {
-	ExternalID *string `json:"externalId"`
-	Name       string  `json:"name"`
-	DomainName *string `json:"domainName"`
-	Namespace  *string `json:"namespace"`
+	ExternalID string `json:"externalId"`
+	Name       string `json:"name"`
+	DomainName string `json:"domainName"`
+	Namespace  string `json:"namespace"`
 }
 
 // Load reads the tenants file at path and returns the entries that can be served. A read or parse failure is returned as
@@ -43,6 +43,8 @@ func parse(data []byte) ([]Tenant, error) {
 // buildTenants converts the file entries into tenants, dropping those that cannot be served:
 // an entry without a name, an entry whose external id repeats an earlier one, and an entry whose name or domain name
 // collides - case-insensitively, the way tenant-manager keeps them unique - with an earlier entry.
+//
+// A field the entry leaves out is served as an empty string: every field of a served tenant is present.
 func buildTenants(entries []entry) []Tenant {
 	tenants := make([]Tenant, 0, len(entries))
 	externalIDs := make(map[string]struct{}, len(entries))
@@ -55,14 +57,11 @@ func buildTenants(entries []entry) []Tenant {
 		}
 		name := strings.ToLower(e.Name)
 
-		externalID := normalize(e.ExternalID)
 		externalKey := ""
-		if externalID != "" {
-			externalKey = externalIDKey(externalID)
-		}
-		if externalKey != "" {
+		if e.ExternalID != "" {
+			externalKey = externalIDKey(e.ExternalID)
 			if _, duplicate := externalIDs[externalKey]; duplicate {
-				logger.Warnf("Skipping tenant entry %d (%q): externalId %s is used by an earlier entry", i, e.Name, externalID)
+				logger.Warnf("Skipping tenant entry %d (%q): externalId %s is used by an earlier entry", i, e.Name, e.ExternalID)
 				continue
 			}
 		}
@@ -71,11 +70,10 @@ func buildTenants(entries []entry) []Tenant {
 			logger.Warnf("Skipping tenant entry %d: name %q is used by an earlier entry", i, e.Name)
 			continue
 		}
-		domainName := normalize(e.DomainName)
-		domainKey := strings.ToLower(domainName)
+		domainKey := strings.ToLower(e.DomainName)
 		if domainKey != "" {
 			if _, duplicate := names[domainKey]; duplicate {
-				logger.Warnf("Skipping tenant entry %d: domainName %q is used by an earlier entry", i, domainName)
+				logger.Warnf("Skipping tenant entry %d: domainName %q is used by an earlier entry", i, e.DomainName)
 				continue
 			}
 		}
@@ -89,31 +87,15 @@ func buildTenants(entries []entry) []Tenant {
 		}
 
 		tenants = append(tenants, Tenant{
-			ExternalID: optional(externalID),
+			ExternalID: e.ExternalID,
 			Name:       e.Name,
-			DomainName: optional(domainName),
-			Namespace:  optional(normalize(e.Namespace)),
+			DomainName: e.DomainName,
+			Namespace:  e.Namespace,
 			Status:     StatusActive,
 		})
 	}
 
 	return tenants
-}
-
-// normalize reads an optional string value, treating an empty one as absent.
-func normalize(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
-// optional turns an empty value back into an absent one, so an empty string in the file is served as null.
-func optional(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
 }
 
 // externalIDKey is the lookup key of an external id: the canonical form of a UUID, or the value itself when it is not a
