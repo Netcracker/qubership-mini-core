@@ -29,5 +29,13 @@ CONSUL_AUTH_METHOD: ''
 CONSUL_AUTH_AUDIENCE: ''
 CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL: ''
 
+# ============== DECLARATIVE TENANTS ============================
+# true: tenants are declared at deploy time. This service then serves the tenant-manager and site-management APIs
+# (tenants and routes come from the <SERVICE_NAME>-tenants ConfigMap), and the two microservices are not installed.
+DECLARATIVE_TENANT_ENABLED: false
 
-
+# Gateway routes of those APIs are rendered only for SERVICE_MESH_TYPE Istio.
+SERVICE_MESH_TYPE: 'Core' # Options: Core, Istio
+ISTIO_PUBLIC_GATEWAY_NAME: 'public-gateway'
+ISTIO_PRIVATE_GATEWAY_NAME: 'private-gateway'
+INTERNAL_SERVICE_NAME: 'internal-gateway-service'

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/gofiber/fiber/v2"
@@ -20,6 +21,7 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 )
 
@@ -87,8 +89,7 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
-	tenantStore := newTenantStore(ctx)
-	registerTenantEndpoints(app, tenantStore)
+	registerDeclarativeTenantAPIs(app)
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
@@ -126,6 +127,24 @@ func RunService() {
 	server.StartServer(app, "http.server.bind")
 }
 
+// declarativeTenantEnabled reports whether tenants are declared at deploy time. Only then do this service's tenant-manager
+// and site-management APIs exist; otherwise the tenant-manager and site-management microservices serve them.
+func declarativeTenantEnabled() bool {
+	return strings.EqualFold(configloader.GetOrDefaultString("declarative.tenant.enabled", "false"), "true")
+}
+
+// registerDeclarativeTenantAPIs adds the tenant-manager and site-management read APIs, and starts the tenants file
+// watcher they share, when DECLARATIVE_TENANT_ENABLED is true. With the flag off nothing is registered and no file is read.
+func registerDeclarativeTenantAPIs(app *fiber.App) {
+	if !declarativeTenantEnabled() {
+		logger.Info("DECLARATIVE_TENANT_ENABLED is not true: the tenant-manager and site-management APIs are off")
+		return
+	}
+	tenantStore := newTenantStore(ctx)
+	registerTenantEndpoints(app, tenantStore)
+	registerSiteEndpoints(app, tenantStore)
+}
+
 // newTenantStore loads the tenants file and keeps it current until the service shuts down. The file is optional: without
 // it the service serves an empty tenant list, and a later change to the mount is picked up like any other.
 func newTenantStore(ctx context.Context) *tenant.Store {
@@ -150,6 +169,12 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 	app.Get("/api/v4/tenant-manager/manage/tenants", tenantController.GetTenants)
 	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
 	app.Get("/api/v4/tenant-manager/registration/tenants", tenantController.FindTenantIDByDNS)
+}
+
+// registerSiteEndpoints adds the read-only site-management API. It reads tenants from the same store as the tenant
+// endpoints and routes from the routes file, which is optional like the tenants file.
+func registerSiteEndpoints(app *fiber.App, tenants tenant.SnapshotSource) {
+	site.NewController(site.FilePath(), site.Protocol(), tenants).Register(app)
 }
 
 func registerShutdownHooks() {

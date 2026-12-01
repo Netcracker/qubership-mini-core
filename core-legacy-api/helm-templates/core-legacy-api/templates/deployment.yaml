@@ -128,6 +128,8 @@ spec:
           env:
             - name: M2M_AUTH_MODE
               value: '{{ .Values.M2M_AUTH_MODE }}'
+            - name: DECLARATIVE_TENANT_ENABLED
+              value: '{{ include "core-legacy-api.declarativeTenantEnabled" . | default "false" }}'
             - name: MICROSERVICE_NAME
               value: '{{ .Values.SERVICE_NAME }}'
             - name: CLOUD_NAMESPACE

@@ -36,6 +36,63 @@ definitions:
           type: string
         type: object
     type: object
+  site.ClusterRoute:
+    properties:
+      metadata:
+        $ref: '#/definitions/site.ClusterRouteMetadata'
+      spec:
+        $ref: '#/definitions/site.ClusterRouteSpec'
+    type: object
+  site.ClusterRouteMetadata:
+    properties:
+      annotations:
+        additionalProperties:
+          type: string
+        type: object
+      name:
+        type: string
+    type: object
+  site.ClusterRouteSpec:
+    properties:
+      host:
+        type: string
+      path:
+        type: string
+    type: object
+  site.Realm:
+    properties:
+      routes:
+        items:
+          type: string
+        type: array
+    type: object
+  site.Realms:
+    properties:
+      cloud-common:
+        items:
+          type: string
+        type: array
+    type: object
+  site.Scheme:
+    properties:
+      sites:
+        additionalProperties:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+        type: object
+      tenantId:
+        type: string
+    type: object
+  site.Service:
+    properties:
+      name:
+        type: string
+      url:
+        type: string
+    type: object
   tenant.Tenant:
     properties:
       domainName:
@@ -593,6 +650,364 @@ paths:
             type: object
       tags:
       - Config Properties
+  /api/v1/annotated-routes:
+    get:
+      description: |-
+        Returns the tenant's services and the general ones as URLs. The scheme is taken from the async parameter,
+        not from protocol, because site-management's callers send it that way. With ignoreMissing=true an unknown
+        tenant gets the general services.
+      parameters:
+      - description: Tenant externalId
+        in: query
+        name: tenantId
+        required: true
+        type: string
+      - description: URL scheme, default from CLOUD_PROTOCOL
+        in: query
+        name: async
+        type: string
+      - description: Serve an unknown tenant the general services
+        in: query
+        name: ignoreMissing
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.Service'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the services of one tenant
+      tags:
+      - Site Management
+  /api/v1/identity-provider-route:
+    get:
+      description: |-
+        Takes the same parameters as annotated-routes. The identity provider is reached through the public
+        gateway, so its URL is the public gateway's URL (empty when the tenant has no such service).
+      parameters:
+      - description: Tenant externalId
+        in: query
+        name: tenantId
+        required: true
+        type: string
+      - description: URL scheme, default from CLOUD_PROTOCOL
+        in: query
+        name: async
+        type: string
+      - description: Serve an unknown tenant the general services
+        in: query
+        name: ignoreMissing
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.Service'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the identity-provider URL
+      tags:
+      - Site Management
+  /api/v1/openshift-routes:
+    get:
+      description: |-
+        Returns the routes of the routes file in the shape of cluster routes: the metadata name, the tenant
+        annotation (GENERAL for a general route), the host and the path, and no tls block. The namespace, name and
+        namespaces parameters are accepted and ignored.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.ClusterRoute'
+            type: array
+      summary: Get every route
+      tags:
+      - Site Management
+  /api/v1/public-services:
+    get:
+      description: |-
+        Always an empty list: the service has no view of cluster services. No caller reads this body; the
+        validation tests check the status only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.Service'
+            type: array
+      summary: Get the public services
+      tags:
+      - Site Management
+  /api/v1/routes:
+    get:
+      description: |-
+        Returns the route scheme of every tenant that has an externalId. The general routes are merged in unless
+        mergeGeneral is false.
+      parameters:
+      - description: Merge the general routes into each scheme, default true
+        in: query
+        name: mergeGeneral
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.Scheme'
+            type: array
+      summary: Get the route schemes of all tenants
+      tags:
+      - Site Management
+  /api/v1/routes/{tenantId}:
+    get:
+      description: |-
+        Returns the tenant with its hosts per service, without a scheme, under the default site. The general routes
+        are merged in unless mergeGeneral is false. The site parameter is accepted and ignored: there is one site.
+      parameters:
+      - description: Tenant externalId
+        in: path
+        name: tenantId
+        required: true
+        type: string
+      - description: Merge the general routes into the scheme, default true
+        in: query
+        name: mergeGeneral
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/site.Scheme'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the route scheme of one tenant
+      tags:
+      - Site Management
+  /api/v1/routes/{tenantId}/site:
+    get:
+      description: |-
+        Answers the name of the site on which the tenant has the host in the url header, as plain text. There is
+        one site, so the answer is "default" or 404. The header may carry a scheme and a path.
+      parameters:
+      - description: Tenant externalId
+        in: path
+        name: tenantId
+        required: true
+        type: string
+      - description: Host to look for
+        in: header
+        name: url
+        required: true
+        type: string
+      - description: Look in the general routes too, default true
+        in: query
+        name: mergeGeneral
+        type: boolean
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: default
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the site of a URL
+      tags:
+      - Site Management
+  /api/v1/search:
+    get:
+      description: |-
+        Returns the route scheme of every tenant that has the host among its own routes, ignoring case. The host may
+        carry a scheme and a path. The general routes are not searched.
+      parameters:
+      - description: Host to look for
+        in: query
+        name: host
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.Scheme'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Find the tenants that have a host
+      tags:
+      - Site Management
+  /api/v1/tenants/current/service/name:
+    get:
+      description: |-
+        The tenant is the externalId in the Tenant header. The name is "tenant-" and the tenant's name, at most 63
+        characters. It is also served under /api/v4/tenant-manager/manage/tenants/current/service/name.
+      parameters:
+      - description: Tenant externalId
+        in: header
+        name: Tenant
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the service name of the calling tenant
+      tags:
+      - Site Management
+  /api/v1/tenants/current/services:
+    get:
+      description: |-
+        The tenant is the externalId in the Tenant header; without it the general services are returned. The
+        scheme is the first X-Forwarded-Proto value, else the default. An unknown tenant answers 500 with a plain
+        text body.
+      parameters:
+      - description: Tenant externalId
+        in: header
+        name: Tenant
+        type: string
+      - description: URL scheme
+        in: header
+        name: X-Forwarded-Proto
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/site.Service'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            type: string
+      summary: Get the services of the calling tenant
+      tags:
+      - Site Management
+  /api/v1/trusted-hosts:
+    get:
+      description: |-
+        Returns cloud-common: the hosts of the general routes and the common hosts of the routes file. The
+        showAllTenants parameter is accepted and ignored. Per-tenant hosts are at /trusted-hosts/{tenantId}.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/site.Realms'
+      summary: Get the hosts every tenant trusts
+      tags:
+      - Site Management
+  /api/v1/trusted-hosts/{tenantId}:
+    get:
+      description: |-
+        Returns the tenant's own hosts followed by the general ones. An unknown tenant answers 500, as it did in
+        site-management.
+      parameters:
+      - description: Tenant externalId
+        in: path
+        name: tenantId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/site.Realm'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get the trusted hosts of one tenant
+      tags:
+      - Site Management
   /api/v4/tenant-manager/manage/tenants:
     get:
       description: |-

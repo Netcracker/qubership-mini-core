@@ -25,6 +25,7 @@ Properties that are already stored keep their values. See
 | [Array keys](core-legacy-api/docs/04-array-keys.md) | Keys such as `list[0]` in the JSON and YAML formats |
 | [Request and response samples](core-legacy-api/docs/05-request-response-samples.md) | One request and response per endpoint |
 | [Replacing config-server](core-legacy-api/docs/06-replacing-config-server.md) | What a deployment that replaces config-server with `core-legacy-api` has to check: Kubernetes resource names, Consul access, Helm parameters, endpoints, API behavior, metrics, health, and tracing |
+| [Site-management read API](core-legacy-api/docs/07-site-management-read-api.md) | The read-only site-management endpoints under `/api/v1`, the `DECLARATIVE_TENANT_ENABLED` flag that turns them on with their Services and gateway routes, the `routes.json` file they read, and what site-management 2.13.1 offered that they do not |
 
 ## Deployment parameters
 
@@ -36,6 +37,8 @@ The parameters below configure the service itself.
 | --- | --- | --- |
 | `CONSUL_URL` | none | URL of the Consul server that stores the properties. The service does not start without it. |
 | `BASELINE_PROJ` | none | Namespace of a config-server whose `global` properties `tenant.default.id` and `bss.tenant.default-id` are copied to `global` when `global` does not have them. Unset, or an unreachable config-server, skips the copy. |
+| `DECLARATIVE_TENANT_ENABLED` | `false` | `true` turns on the tenant-manager and site-management read APIs, and renders the `tenant-manager` and `site-management` Services. See [Site-management read API](core-legacy-api/docs/07-site-management-read-api.md#enabling). |
+| `SERVICE_MESH_TYPE` | `Core` | `Istio` also renders the `HTTPRoute` resources of those two APIs when `DECLARATIVE_TENANT_ENABLED` is `true`. The gateway names are `ISTIO_PUBLIC_GATEWAY_NAME`, `ISTIO_PRIVATE_GATEWAY_NAME` and `INTERNAL_SERVICE_NAME`. |
 | `LOG_LEVEL` | `info` | Log level. |
 | `TRACING_ENABLED` | `false` | Sends traces to `TRACING_HOST`. |
 | `TRACING_HOST` | `nc-diagnostic-agent` | Tracing collector host. |
