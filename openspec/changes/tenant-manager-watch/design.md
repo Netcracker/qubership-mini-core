@@ -40,9 +40,23 @@ The protocol surface is small and fixed by the clients: `o`, `h`, `a[…]`, `c[�
 frames in the other; `CONNECT`, `SUBSCRIBE`, `UNSUBSCRIBE`, `DISCONNECT`, `RECEIPT`, `ERROR` from STOMP. Roughly 200 lines
 with a byte-level test each.
 
-Alternatives rejected: a SockJS server library (`sockjs-go` and friends) needs an `http.Hijacker`, which the Fiber
-adaptor does not expose, and still leaves the STOMP layer to write; plain STOMP over WebSocket, which these clients cannot
-read; a Vert.x-equivalent embedded broker, which is a large dependency for one topic.
+Alternatives rejected, all checked on pkg.go.dev:
+
+- `github.com/igm/sockjs-go/v3` — SockJS only, BSD-3, 49 importers, last release Nov 2023. Its WebSocket transport
+  upgrades through gorilla, which needs an `http.Hijacker` that the Fiber adaptor does not provide; the polling
+  transports do not need one, but the clients only ever use `/websocket`. It still leaves every STOMP frame to write.
+- `github.com/eminaktas/sockjs-stomp-go-server` — covers both layers, MIT, which is the shape we need; but one author,
+  nine commits, no tagged release, last commit Feb 2024, no importers, so adopting it means owning it anyway, with worse
+  provenance than code we write and test here.
+- `github.com/go-stomp/stomp/v3/server` — maintained (v3.2.1, Oct 2026, Apache-2.0) and a real STOMP server with topics
+  and subscriptions, but shaped as a TCP broker (`Serve(net.Listener)`, queues, acknowledgements). Serving it from our
+  HTTP port means a fake listener fed with connections taken out of an upgrade, plus the WebSocket and SockJS framing on
+  top - the hard half rebuilt to use a fraction of the library.
+- Plain STOMP over WebSocket, which these clients cannot read.
+- A Vert.x-equivalent embedded broker, a large dependency for a single topic.
+
+None of them removes the SockJS envelope worth having, and the envelope plus the five commands the clients use is
+smaller than any of these integrations.
 
 ### D2. Transport on Fiber's fasthttp context
 
