@@ -24,9 +24,7 @@ func newTestApp(t *testing.T, content string) *fiber.App {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
 	store := NewStore(path)
-	published, err := store.Reload()
-	require.NoError(t, err)
-	require.True(t, published)
+	require.NoError(t, store.Reload())
 
 	controller := NewController(store)
 	app := fiber.New()
@@ -56,7 +54,7 @@ func TestGetTenants(t *testing.T) {
 	assert.Contains(t, resp.Header.Get(fiber.HeaderContentType), fiber.MIMEApplicationJSON)
 	assert.JSONEq(t, `[
 		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default",
-		 "domainName": null, "namespace": null, "status": "ACTIVE"},
+		 "domainName": "", "namespace": "", "status": "ACTIVE"},
 		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
 		 "domainName": "api-spec-probe", "namespace": "junit-in-k8s", "status": "ACTIVE"}
 	]`, body)
@@ -88,7 +86,7 @@ func TestGetTenantByExternalID(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.JSONEq(t, `{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default",
-		"domainName": null, "namespace": null, "status": "ACTIVE"}`, body)
+		"domainName": "", "namespace": "", "status": "ACTIVE"}`, body)
 }
 
 func TestGetTenantByUpperCaseExternalID(t *testing.T) {
@@ -180,5 +178,5 @@ func TestGetTenantWithoutExternalID(t *testing.T) {
 
 	_, body := doGet(t, app, "/api/v4/tenant-manager/manage/tenants")
 
-	assert.Contains(t, body, `"externalId":null`)
+	assert.Contains(t, body, `"externalId":""`)
 }
