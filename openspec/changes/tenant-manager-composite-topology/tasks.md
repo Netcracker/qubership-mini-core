@@ -16,8 +16,8 @@ Requirements: Baseline renders the tenant-manager Service and routes; Satellite 
 Requirement: No routes are published from a satellite
 
 - [x] 2.1 Add `(empty .Values.BASELINE_ORIGIN)` to the guard of `templates/httproute.yaml`
-- [x] 2.2 Add `Satellite()` to `tenant/routes.go` and return from `RegisterGatewayRoutes` before building a registrar when
-      `BASELINE_ORIGIN` is set; cover both branches with a unit test
+- [x] 2.2 Check `BASELINE_ORIGIN` in `RegisterGatewayRoutes` and return before building a registrar when it is set; cover
+      both branches with a unit test that swaps the registrar for a recording one
 - [x] 2.3 Export `BASELINE_ORIGIN` in `templates/deployment.yaml`; verify with `helm template` that the container gets it
 
 ## 3. Workload in a satellite
