@@ -23,15 +23,11 @@ func newTestApp(t *testing.T, content string) *fiber.App {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
-	store := NewStore(path)
-	require.NoError(t, store.Reload())
+	store := newStore(path)
+	require.NoError(t, store.reload())
 
-	controller := NewController(store)
 	app := fiber.New()
-	app.Get("/api/v4/tenant-manager/manage/tenants", controller.GetTenants)
-	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", controller.GetTenantByExternalID)
-	app.Get("/api/v4/tenant-manager/registration/tenants", controller.FindTenantIDByDNS)
-	app.Get("/api/v4/tenant-manager/registration/tenants/:id/name", controller.GetTenantNameByExternalID)
+	NewController(store).RegisterRoutes(app)
 	return app
 }
 

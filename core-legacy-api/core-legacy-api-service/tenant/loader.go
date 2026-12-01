@@ -3,16 +3,10 @@ package tenant
 import (
 	"encoding/json"
 	"os"
-	"strings"
-
-	"github.com/google/uuid"
-	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 )
 
-var logger = logging.GetLogger("TenantLoader")
-
-// entry is the on-disk shape of one tenant in the mounted file. It carries only what the file may define: status is not
-// read from the file, so a stray "status" key there cannot make a tenant look suspended.
+// entry is the on-disk shape of one tenant. It carries only what the file may define: status is not read from the file,
+// so a stray "status" key there cannot make a tenant look suspended.
 type entry struct {
 	ExternalID string `json:"externalId"`
 	Name       string `json:"name"`
@@ -20,10 +14,9 @@ type entry struct {
 	Namespace  string `json:"namespace"`
 }
 
-// Load reads the tenants file at path and returns the entries that can be served. A read or parse failure is returned as
-// an error so the caller can decide what to do with the previous snapshot; entries that cannot be served are dropped
-// with a warning and do not fail the load.
-func Load(path string) ([]Tenant, error) {
+// load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
+// checked, filtered or reordered.
+func load(path string) ([]Tenant, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -37,55 +30,8 @@ func parse(data []byte) ([]Tenant, error) {
 		return nil, err
 	}
 
-	return buildTenants(entries), nil
-}
-
-// buildTenants converts the file entries into tenants, dropping those that cannot be served:
-// an entry without a name, an entry whose external id repeats an earlier one, and an entry whose name or domain name
-// collides - case-insensitively, the way tenant-manager keeps them unique - with an earlier entry.
-//
-// A field the entry leaves out is served as an empty string: every field of a served tenant is present.
-func buildTenants(entries []entry) []Tenant {
 	tenants := make([]Tenant, 0, len(entries))
-	externalIDs := make(map[string]struct{}, len(entries))
-	names := make(map[string]struct{}, 2*len(entries))
-
-	for i, e := range entries {
-		if e.Name == "" {
-			logger.Warnf("Skipping tenant entry %d: name is empty", i)
-			continue
-		}
-		name := strings.ToLower(e.Name)
-
-		externalKey := ""
-		if e.ExternalID != "" {
-			externalKey = externalIDKey(e.ExternalID)
-			if _, duplicate := externalIDs[externalKey]; duplicate {
-				logger.Warnf("Skipping tenant entry %d (%q): externalId %s is used by an earlier entry", i, e.Name, e.ExternalID)
-				continue
-			}
-		}
-
-		if _, duplicate := names[name]; duplicate {
-			logger.Warnf("Skipping tenant entry %d: name %q is used by an earlier entry", i, e.Name)
-			continue
-		}
-		domainKey := strings.ToLower(e.DomainName)
-		if domainKey != "" {
-			if _, duplicate := names[domainKey]; duplicate {
-				logger.Warnf("Skipping tenant entry %d: domainName %q is used by an earlier entry", i, e.DomainName)
-				continue
-			}
-		}
-
-		names[name] = struct{}{}
-		if domainKey != "" {
-			names[domainKey] = struct{}{}
-		}
-		if externalKey != "" {
-			externalIDs[externalKey] = struct{}{}
-		}
-
+	for _, e := range entries {
 		tenants = append(tenants, Tenant{
 			ExternalID: e.ExternalID,
 			Name:       e.Name,
@@ -94,15 +40,5 @@ func buildTenants(entries []entry) []Tenant {
 			Status:     StatusActive,
 		})
 	}
-
-	return tenants
-}
-
-// externalIDKey is the lookup key of an external id: the canonical form of a UUID, or the value itself when it is not a
-// UUID. A UUID key is canonical because the by-id endpoint parses its argument into a UUID before looking it up.
-func externalIDKey(externalID string) string {
-	if parsed, err := uuid.Parse(externalID); err == nil {
-		return parsed.String()
-	}
-	return strings.ToLower(externalID)
+	return tenants, nil
 }
