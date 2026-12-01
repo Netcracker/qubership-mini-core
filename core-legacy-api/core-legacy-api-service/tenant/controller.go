@@ -9,6 +9,13 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 )
 
+// tenantNameNotFound is the body tenant-manager answers when its id matches no tenant.
+const tenantNameNotFound = "There is no tenant with such id"
+
+// tenantNameContentType is tenant-manager's media type for the tenant-name read: the registration controller is
+// annotated with application/json, while the body is written as a raw string by JAX-RS.
+const tenantNameContentType = "application/json;charset=UTF-8"
+
 // SnapshotSource is the part of the store the controller reads.
 type SnapshotSource interface {
 	Snapshot() *Snapshot
@@ -98,6 +105,31 @@ func (ctrl *Controller) FindTenantIDByDNS(c *fiber.Ctx) error {
 
 	c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
 	return c.Status(http.StatusOK).SendString(tenant.ExternalID)
+}
+
+// GetTenantNameByExternalID godoc
+// @Summary Get a tenant name
+// @Description Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare
+// @Description name under a JSON content type, not a JSON string. A value that is not a UUID, as well as one that
+// @Description matches no tenant, answers 404, because tenant-manager rejects a malformed path value before its handler.
+// @Tags Tenant Manager
+// @Produce application/json
+// @Param id path string true "Tenant externalId"
+// @Success 200 {string} string "Tenant name"
+// @Failure 404 {string} string "There is no tenant with such id"
+// @Router /api/v4/tenant-manager/registration/tenants/{id}/name [get]
+func (ctrl *Controller) GetTenantNameByExternalID(c *fiber.Ctx) error {
+	id := c.Params("id")
+	ctrl.logger.DebugC(c.UserContext(), "Looking up tenant name by id=%s", id)
+
+	tenant, found := ctrl.source.Snapshot().ByExternalID(id)
+	c.Set(fiber.HeaderContentType, tenantNameContentType)
+	if !found {
+		ctrl.logger.DebugC(c.UserContext(), "No tenant with id=%s", id)
+		return c.Status(http.StatusNotFound).SendString(tenantNameNotFound)
+	}
+
+	return c.Status(http.StatusOK).SendString(tenant.Name)
 }
 
 // sendEmptyNotFound answers 404 with no body at all. SendString is used rather than SendStatus, which would write the

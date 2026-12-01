@@ -31,6 +31,7 @@ func newTestApp(t *testing.T, content string) *fiber.App {
 	app.Get("/api/v4/tenant-manager/manage/tenants", controller.GetTenants)
 	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", controller.GetTenantByExternalID)
 	app.Get("/api/v4/tenant-manager/registration/tenants", controller.FindTenantIDByDNS)
+	app.Get("/api/v4/tenant-manager/registration/tenants/:id/name", controller.GetTenantNameByExternalID)
 	return app
 }
 
@@ -179,4 +180,68 @@ func TestGetTenantWithoutExternalID(t *testing.T) {
 	_, body := doGet(t, app, "/api/v4/tenant-manager/manage/tenants")
 
 	assert.Contains(t, body, `"externalId":""`)
+}
+
+func TestGetTenantNameByExternalID(t *testing.T) {
+	app := newTestApp(t, twoTenants)
+
+	tests := []struct {
+		name     string
+		target   string
+		expected string
+	}{
+		{name: "by id", target: "/api/v4/tenant-manager/registration/tenants/" + defaultTenantID + "/name", expected: "default"},
+		{name: "by upper-case id", target: "/api/v4/tenant-manager/registration/tenants/" + strings.ToUpper(defaultTenantID) + "/name", expected: "default"},
+		{name: "by id of another tenant", target: "/api/v4/tenant-manager/registration/tenants/1eb04a1e-80da-413a-af2d-628960becca7/name", expected: "probe"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resp, body := doGet(t, app, test.target)
+
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, tenantNameContentType, resp.Header.Get(fiber.HeaderContentType))
+			assert.Equal(t, test.expected, body)
+		})
+	}
+}
+
+func TestGetTenantNameNotFound(t *testing.T) {
+	tests := []struct {
+		name    string
+		tenants string
+		target  string
+	}{
+		{
+			name:    "unknown id",
+			tenants: twoTenants,
+			target:  "/api/v4/tenant-manager/registration/tenants/11111111-1111-1111-1111-111111111111/name",
+		},
+		{
+			name:    "malformed id",
+			tenants: twoTenants,
+			target:  "/api/v4/tenant-manager/registration/tenants/foobar/name",
+		},
+		{
+			name:    "tenant without externalId",
+			tenants: `[{"name": "default"}]`,
+			target:  "/api/v4/tenant-manager/registration/tenants/" + defaultTenantID + "/name",
+		},
+		{
+			name:    "empty snapshot",
+			tenants: `[]`,
+			target:  "/api/v4/tenant-manager/registration/tenants/" + defaultTenantID + "/name",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			app := newTestApp(t, test.tenants)
+			resp, body := doGet(t, app, test.target)
+
+			assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+			assert.Equal(t, tenantNameContentType, resp.Header.Get(fiber.HeaderContentType))
+			assert.Equal(t, tenantNameNotFound, body)
+		})
+	}
 }
