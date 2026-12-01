@@ -43,6 +43,7 @@ func newSnapshot(tenants []Tenant) *snapshot {
 type Store struct {
 	path    string
 	current atomic.Pointer[snapshot]
+	hub     *hub
 }
 
 // NewStore returns a store holding the tenants file. The file is optional: when it cannot be read the store starts
@@ -58,6 +59,7 @@ func NewStore() *Store {
 func newStore(path string) *Store {
 	store := &Store{path: path}
 	store.current.Store(newSnapshot(nil))
+	store.hub = newHub(store)
 	return store
 }
 
@@ -84,6 +86,10 @@ func (s *Store) reload() error {
 		return err
 	}
 
+	previous := s.current.Load().tenants
 	s.current.Store(newSnapshot(tenants))
+
+	// Published after the swap, so a subscriber never reads an event about a snapshot older than the one it holds.
+	s.hub.broadcast(diff(previous, tenants))
 	return nil
 }

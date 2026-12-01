@@ -17,6 +17,20 @@ import (
 
 const defaultTenantID = "38dd47ab-487f-4521-b74f-795fc41d5de0"
 
+// mountTenantRoutes mirrors what lib/runner.go registers: the routes live in the runner, so the tests mount them the
+// same way instead of calling a registration method the package does not have.
+func mountTenantRoutes(app *fiber.App, store *Store) {
+	controller := NewController(store)
+
+	api := app.Group("/api/v4/tenant-manager")
+	api.Get("/manage/tenants", controller.GetTenants)
+	api.Get("/manage/tenants/:objectId", controller.GetTenantByExternalID)
+	api.Get("/registration/tenants", controller.FindTenantIDByDNS)
+	api.Get("/registration/tenants/:id/name", controller.GetTenantNameByExternalID)
+	api.Get("/watch", controller.Watch)
+	api.Get("/watch/*", controller.Watch)
+}
+
 func newTestApp(t *testing.T, content string) *fiber.App {
 	t.Helper()
 
@@ -27,7 +41,7 @@ func newTestApp(t *testing.T, content string) *fiber.App {
 	require.NoError(t, store.reload())
 
 	app := fiber.New()
-	NewController(store).RegisterRoutes(app)
+	mountTenantRoutes(app, store)
 	return app
 }
 
