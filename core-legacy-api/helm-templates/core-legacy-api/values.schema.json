@@ -55,6 +55,16 @@
         }
       ]
     },
+    "DEPLOYMENT_VERSION": {
+      "$id": "#/properties/DEPLOYMENT_VERSION",
+      "description": "Version recorded on the Core mesh routes, set by the deployment pipeline. Empty is what the runtime registrar sent, because the Deployment does not export deployment.version",
+      "examples": [
+        "v1"
+      ],
+      "internal": false,
+      "title": "The DEPLOYMENT_VERSION schema",
+      "type": "string"
+    },
     "DEPLOYMENT_SESSION_ID": {
       "$id": "#/properties/DEPLOYMENT_SESSION_ID",
       "description": "Unique identifier of deployment session used to track e2e deploy activity",

@@ -89,7 +89,6 @@ func RunService() {
 	tenantStore := tenant.NewStore()
 	go tenantStore.Watch(ctx)
 	registerTenantEndpoints(app, tenantStore)
-	tenant.RegisterGatewayRoutes()
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger

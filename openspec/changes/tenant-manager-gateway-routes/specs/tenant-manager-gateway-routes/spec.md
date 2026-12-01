@@ -3,13 +3,13 @@
 ### Requirement: Mesh type selection
 
 The chart SHALL select the routing mechanism through the `SERVICE_MESH_TYPE` value, which SHALL accept `Core` and
-`Istio`, SHALL default to `Core`, and SHALL also be exported to the process environment, because the route registrar
-reads it from there.
+`Istio`, SHALL default to `Core`, and SHALL also be exported to the process environment, as tenant-manager's chart does.
 
 #### Scenario: Default is Core
 
 - **WHEN** the chart is rendered without `SERVICE_MESH_TYPE`
-- **THEN** the Deployment SHALL carry `SERVICE_MESH_TYPE=Core` and no `HTTPRoute` SHALL be rendered
+- **THEN** the Deployment SHALL carry `SERVICE_MESH_TYPE=Core`, the Core route set SHALL be rendered and no `HTTPRoute`
+  SHALL be rendered
 
 #### Scenario: Istio selected
 
@@ -37,27 +37,69 @@ On a baseline deployment the chart SHALL create a `tenant-manager` Service on po
 - **WHEN** a client calls `http://tenant-manager:8080/api/v4/tenant-manager/manage/tenants`
 - **THEN** the request SHALL reach the `core-legacy-api` pods
 
-### Requirement: Core route registration
+### Requirement: Core mesh routes
 
-With `SERVICE_MESH_TYPE=Core` the process SHALL register three routes with control-plane at startup through the platform
-route registrar, and the chart SHALL render no route resource: `/api/v4/tenant-manager` as internal,
-`/api/v4/tenant-manager/manage` as private, `/api/v4/tenant-manager/registration` as public.
+With `SERVICE_MESH_TYPE=Core` the chart SHALL declare three `core.netcracker.com/v1` `Mesh` resources with
+`subKind: RouteConfiguration`, one per gateway, and core-operator SHALL reconcile them into Control Plane. The process
+SHALL register no route: `/api/v4/tenant-manager` as internal, `/api/v4/tenant-manager/manage` and
+`/api/v4/tenant-manager/registration` as private, `/api/v4/tenant-manager/registration` as public.
 
-#### Scenario: Routes registered with their types
-
-- **WHEN** the process starts with `SERVICE_MESH_TYPE=Core` on a baseline
-- **THEN** it SHALL register the three paths with `From` equal to `To`
-- **AND** their types SHALL be `Internal`, `Private` and `Public` respectively
-
-#### Scenario: No route custom resources rendered
+#### Scenario: One resource per gateway
 
 - **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core`
-- **THEN** the output SHALL contain no `HTTPRoute` and no `Mesh` resource
+- **THEN** the output SHALL contain three `Mesh` resources labelled `app.kubernetes.io/processed-by-operator:
+  core-operator`
+- **AND** their gateways SHALL be `internal-gateway-service`, `private-gateway-service` and `public-gateway-service`
 
-#### Scenario: Istio registers nothing
+#### Scenario: Internal route
 
-- **WHEN** the process starts with `SERVICE_MESH_TYPE=Istio`
-- **THEN** it SHALL NOT call control-plane, because the registrar skips registration for that mesh type
+- **WHEN** the internal `Mesh` resource is inspected
+- **THEN** its single rule SHALL match `prefix /api/v4/tenant-manager`
+
+#### Scenario: Private route
+
+- **WHEN** the private `Mesh` resource is inspected
+- **THEN** its rules SHALL match `prefix /api/v4/tenant-manager/manage` and `prefix /api/v4/tenant-manager/registration`
+
+#### Scenario: Public route
+
+- **WHEN** the public `Mesh` resource is inspected
+- **THEN** its rules SHALL match `prefix /api/v4/tenant-manager/registration`
+
+#### Scenario: Destination is the tenant-manager Service
+
+- **WHEN** any Core route is inspected
+- **THEN** its destination SHALL be `cluster: tenant-manager` and `endpoint: http://tenant-manager:8080`
+- **AND** every rule SHALL set `allowed: true`
+
+#### Scenario: No route custom resources rendered for Istio
+
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **THEN** the output SHALL contain no `Mesh` resource
+
+### Requirement: The tenant-manager Service name is fixed
+
+The Service that serves the tenant-manager API, the Core route endpoints and the Istio route backends SHALL all use the
+literal `tenant-manager`, because that is the alias direct consumers already resolve and the name the old release used.
+It SHALL NOT follow `DEPLOYMENT_RESOURCE_NAME`, which the deployment pipeline sets to the release's own resource name
+(`core-legacy-api-v1`), and which would rename the alias away from its consumers.
+
+#### Scenario: Alias survives a versioned release
+
+- **WHEN** the chart is rendered with `DEPLOYMENT_RESOURCE_NAME=core-legacy-api-v1`
+- **THEN** the Service SHALL still be named `tenant-manager`
+- **AND** every Core endpoint SHALL still be `http://tenant-manager:8080`
+- **AND** every Istio backend SHALL still be `name: tenant-manager`
+
+### Requirement: Deployment version on the Core routes
+
+The Core route configuration SHALL carry `DEPLOYMENT_VERSION`, the value the deployment pipeline sets, in the `version`
+field that Control Plane ties routes to during blue-green deployment.
+
+#### Scenario: Version passed through
+
+- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core` and `DEPLOYMENT_VERSION=v1`
+- **THEN** each `Mesh` resource SHALL carry `routeConfiguration.version: v1`
 
 ### Requirement: Istio gateway routes
 
@@ -97,5 +139,5 @@ WebSocket endpoint needs no route of its own.
 
 #### Scenario: Watch path is under the route
 
-- **WHEN** the registered routes or the internal `HTTPRoute` are inspected
+- **WHEN** the internal Core route or the internal `HTTPRoute` is inspected
 - **THEN** `/api/v4/tenant-manager/watch` SHALL match the `/api/v4/tenant-manager` prefix
