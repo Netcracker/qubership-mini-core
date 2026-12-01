@@ -4,25 +4,32 @@
 
 ### Requirement: Baseline renders the tenant-manager Service and routes
 
-When `BASELINE_ORIGIN` is empty the chart SHALL render the `tenant-manager` Service on port 8080 and expose the read API
-as `tenant-manager-gateway-routes` specifies: three `Mesh` resources in Core mode, or three `HTTPRoute` resources in
-Istio mode.
+When `BASELINE_ORIGIN` is empty and `DECLARATIVE_TENANT_ENABLED=true` the chart SHALL render the `tenant-manager` Service
+on port 8080 and expose the read API as `tenant-manager-gateway-routes` specifies: three `Mesh` resources in Core mode,
+or three `HTTPRoute` resources in Istio mode. With `DECLARATIVE_TENANT_ENABLED=false` the tenant-manager replacement is
+off and the original services own the name and the paths, as `../tenant-manager-declarative-mode` specifies.
 
 #### Scenario: Baseline Service
 
-- **WHEN** the chart is rendered with no `BASELINE_ORIGIN`
+- **WHEN** the chart is rendered with no `BASELINE_ORIGIN` and `DECLARATIVE_TENANT_ENABLED=true`
 - **THEN** `Service/tenant-manager` SHALL be a ClusterIP Service selecting the `core-legacy-api` pods
 
 #### Scenario: Baseline routes
 
-- **WHEN** the chart is rendered on a baseline
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true`
 - **THEN** the Istio route set SHALL render when `SERVICE_MESH_TYPE=Istio`
 - **AND** the Core route set SHALL render when `SERVICE_MESH_TYPE=Core`
 
+#### Scenario: Legacy mode renders nothing
+
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=false`
+- **THEN** no `Service/tenant-manager` and no route resource SHALL render
+
 ### Requirement: Satellite resolves tenant-manager to the baseline
 
-When `BASELINE_ORIGIN` is set the chart SHALL render only an `ExternalName` Service named `tenant-manager` on port 8080,
-whose `externalName` is `tenant-manager.<BASELINE_CONTROLLER>.svc.cluster.local` when `BASELINE_CONTROLLER` is set and
+When `BASELINE_ORIGIN` is set and `DECLARATIVE_TENANT_ENABLED=true` the chart SHALL render only an `ExternalName` Service
+named `tenant-manager` on port 8080, whose `externalName` is
+`tenant-manager.<BASELINE_CONTROLLER>.svc.cluster.local` when `BASELINE_CONTROLLER` is set and
 `tenant-manager.<BASELINE_ORIGIN>.svc.cluster.local` otherwise.
 
 #### Scenario: Alias to the baseline origin

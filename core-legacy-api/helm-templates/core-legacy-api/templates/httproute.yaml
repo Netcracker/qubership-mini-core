@@ -1,6 +1,4 @@
-{{- if and (eq .Values.SERVICE_MESH_TYPE "Istio") (empty .Values.BASELINE_ORIGIN) }}
-# Shaped like tenant-manager's own Istio routes: the internal gateway is addressed as a Service, while private and
-# public are Gateways that also carry the narrower route types. A satellite renders none of these.
+{{- if and (eq .Values.SERVICE_MESH_TYPE "Istio") (empty .Values.BASELINE_ORIGIN) .Values.DECLARATIVE_TENANT_ENABLED }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

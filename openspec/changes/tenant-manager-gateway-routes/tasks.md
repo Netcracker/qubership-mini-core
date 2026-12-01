@@ -27,6 +27,8 @@ Requirement: Core mesh routes
       `lib/runner.go`, so nothing registers routes at runtime and the two forms cannot both write the same prefixes
 - [x] 3.3 Verify with `helm template` that `Core` renders three `Mesh` resources and no `HTTPRoute`, `Istio` the
       reverse, and a satellite neither
+- [x] 3.4 Guard this template, the `HTTPRoute` template, the `tenant-manager` Service and the satellite stub with
+      `DECLARATIVE_TENANT_ENABLED`, which is specified by `../tenant-manager-declarative-mode`
 
 ## 4. Resource name and version
 

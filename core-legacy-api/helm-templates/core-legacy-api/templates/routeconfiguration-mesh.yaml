@@ -1,7 +1,4 @@
-{{- if and (eq .Values.SERVICE_MESH_TYPE "Core") (empty .Values.BASELINE_ORIGIN) }}
-# Core mesh: the routes are declared here and reconciled by core-operator, the same object the runtime registrar would
-# post to control-plane (`/api/v3/routes`). Shaped like tenant-manager's own route types: internal sees every path,
-# private sees manage and registration, public sees registration. A satellite renders none of these.
+{{- if and (eq .Values.SERVICE_MESH_TYPE "Core") (empty .Values.BASELINE_ORIGIN) .Values.DECLARATIVE_TENANT_ENABLED }}
 ---
 apiVersion: core.netcracker.com/v1
 kind: Mesh

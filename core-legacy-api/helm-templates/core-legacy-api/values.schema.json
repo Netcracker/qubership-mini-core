@@ -470,6 +470,14 @@
       "default": "Core",
       "internal": true
     },
+    "DECLARATIVE_TENANT_ENABLED": {
+      "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
+      "type": "boolean",
+      "title": "The DECLARATIVE_TENANT_ENABLED schema",
+      "description": "Declarative tenant mode. True makes this service the tenant-manager API and publishes its Service and routes; false leaves them to the original tenant-manager and site-management services. A plain boolean, not a string, because the chart templates branch on it.",
+      "default": false,
+      "envSpecific": true
+    },
     "HPA_ENABLED": {
       "$id": "#/properties/HPA_ENABLED",
       "$ref": "#/definitions/booleanOrString",

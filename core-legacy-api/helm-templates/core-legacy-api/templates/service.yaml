@@ -21,7 +21,7 @@ spec:
   {{ if  eq .Values.K8S_SERVICE_TYPE "HEADLESS" }}
   clusterIP: None
   {{ end }}
-{{ if empty (.Values.BASELINE_ORIGIN) }}
+{{ if and (empty .Values.BASELINE_ORIGIN) .Values.DECLARATIVE_TENANT_ENABLED }}
 ---
 kind: Service
 apiVersion: v1
