@@ -86,9 +86,11 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
-	tenantStore := tenant.NewStore()
-	go tenantStore.Watch(ctx)
-	registerTenantEndpoints(app, tenantStore)
+	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		tenantStore := tenant.NewStore()
+		go tenantStore.Watch(ctx)
+		registerTenantEndpoints(app, tenantStore)
+	}
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger

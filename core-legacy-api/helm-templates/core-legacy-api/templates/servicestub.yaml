@@ -1,6 +1,4 @@
-{{ if not (empty (.Values.BASELINE_ORIGIN)) }}
-# In a satellite the tenant API belongs to the baseline. This stub keeps the name every direct consumer resolves
-# (`tenant-manager:8080`) pointing at the baseline instance, as tenant-manager's own chart does.
+{{ if and (not (empty .Values.BASELINE_ORIGIN)) .Values.DECLARATIVE_TENANT_ENABLED }}
 ---
 kind: Service
 apiVersion: v1
