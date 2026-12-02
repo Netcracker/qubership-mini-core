@@ -77,7 +77,7 @@ spec:
             name: topology
         - name: tenants
           configMap:
-            name: '{{ .Values.SERVICE_NAME }}-tenants'
+            name: tenants
             optional: true
         - name: pod-secrets
           projected:
