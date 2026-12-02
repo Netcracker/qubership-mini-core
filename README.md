@@ -44,7 +44,7 @@ The parameters below configure the service itself.
 | `TRACING_SAMPLER_RATELIMITING` | `10` | Largest number of traces per second, a whole number. |
 | `HTTP_BUFFER_HEADER_MAX_SIZE` | `10240` | Largest request header the service accepts, in bytes. Also written to `global` as `http.buffer.header.max.size`. |
 
-The Deployment also mounts a `<SERVICE_NAME>-tenants` ConfigMap, provided by the deployment rather than this chart, at
+The Deployment also mounts a `tenants` ConfigMap, provided by the deployment rather than this chart, at
 `/etc/tenants`. With `DECLARATIVE_TENANT_ENABLED=true` the service serves the tenants from it, follows its changes and
 streams them on `/api/v4/tenant-manager/watch`; the mount is optional. See
 [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
