@@ -1,5 +1,5 @@
 definitions:
-  model.ApplicationWithProfiles:
+  github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles:
     properties:
       name:
         type: string
@@ -1129,7 +1129,7 @@ paths:
             their profiles
           schema:
             items:
-              $ref: '#/definitions/model.ApplicationWithProfiles'
+              $ref: '#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles'
             type: array
         "500":
           description: Internal Server Error

@@ -681,7 +681,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/model.ApplicationWithProfiles"
+                                "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles"
                             }
                         }
                     },
@@ -1498,7 +1498,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "model.ApplicationWithProfiles": {
+        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles": {
             "type": "object",
             "properties": {
                 "name": {
