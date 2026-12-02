@@ -45,9 +45,9 @@ A tenant sees its own routes and the general ones. When both have the same `id` 
 
 ## Endpoints
 
-Paths are relative to `/api/v1`. Through a gateway they carry the prefix `/api/v1/site-management`, which the gateway
-route rewrites to `/api/v1`; a caller that uses the `site-management` Service directly, such as a composite satellite
-asking for the identity-provider route, sends `/api/v1/...` itself.
+Paths are relative to `/api/v1`. The gateways publish the API under `/api/v1/site-management`, and the service serves both
+forms unchanged, so a gateway caller sends the prefixed path and a direct caller (a composite satellite, for example) sends
+`/api/v1/...`.
 
 | Endpoint | Answer |
 | --- | --- |
@@ -79,7 +79,8 @@ Compared with site-management 2.13.1:
 - Several sites per tenant. There is one, `default`; the `site` parameter is ignored.
 - Cluster discovery. `openshift-routes` lists the routes file, and its `namespace`, `name` and `namespaces` parameters
   are ignored. `public-services` has no cluster to read and is empty.
-- Forwarding `identity-provider-route` to a baseline in a composite satellite.
+- Forwarding in a composite satellite. The satellite's `site-management` Service resolves to the baseline's, so a satellite's
+  callers receive the baseline's answers, and the satellite keeps no tenant list of its own.
 - Fields that no caller reads are not returned: the `id` and `description` of a service, the `tenants` list and the `tenant`
   key of per-tenant trusted hosts, the tenant name, domain name, namespaces, `active`, `tenantAdmin` and `serviceName` of a
   route scheme, and the service-id annotation and `spec.to` of a cluster route. Cluster routes keep `metadata.name`, because
@@ -98,37 +99,31 @@ That holds only while the API stays read-only: an endpoint that changes somethin
 
 ## Enabling
 
-`DECLARATIVE_TENANT_ENABLED` turns on this API and the tenant-manager read API together. It is a Helm value, passed to
-the service as the environment variable of the same name.
+`DECLARATIVE_TENANT_ENABLED` turns on this API and the tenant-manager read API together. The chart reads it as a boolean and
+passes it to the service. Both APIs are off when it is `false`, which is the default.
 
 | | `false` (default) | `true` |
 | --- | --- | --- |
-| Service | Neither API is registered and the tenants file is not read. | Both APIs are registered and the tenants file is watched. |
-| Services | Only `config-server`. | `site-management` and `tenant-manager` as well, both on port 8080, selecting the `core-legacy-api` pods. |
-| Gateway routes (Istio) | None. | See below. |
-| Microservices | Installed from their own charts. | Not installed; the chart of each is left out of the deployment. |
+| Service | Neither API is registered; the tenant watcher does not start. | Both APIs are registered and the tenant file is watched. |
+| `site-management` Service | Not rendered. | On a baseline it selects the `core-legacy-api` pods. On a satellite it is an `ExternalName` stub to the baseline. |
+| Gateway routes | Not rendered. | Rendered on a baseline only, in the mesh that `SERVICE_MESH_TYPE` selects. A satellite renders no route. |
+| Microservices | Installed from their own charts. | Not installed; their charts are left out of the deployment. |
 
-The two Services keep the names callers already use: gateway routes, other services, and composite satellites, which
-call `site-management.<baseline namespace>:8080`. With the flag off the Services are not rendered, so they do not clash
-with the ones the microservice charts create.
+The `tenant-manager` Service and its routes belong to the tenant-manager change, which renders them. This document covers only
+`site-management`.
 
-With `SERVICE_MESH_TYPE` set to `Istio`, the chart renders `HTTPRoute` resources, the same ones the two microservice
-charts declared:
+### Routes
 
-| Route | Prefix | Gateways | Backend |
-| --- | --- | --- | --- |
-| `<SERVICE_NAME>-site-management-routes` | `/api/v1/site-management`, rewritten to `/api/v1/` | public, private, internal | `site-management` |
-| the same resource | `/api/v4/tenant-manager/manage/tenants/current/service/name`, rewritten to `/api/v1/tenants/current/service/name` | public, private, internal | `site-management` |
-| `<SERVICE_NAME>-tenant-manager-private` | `/api/v4/tenant-manager/manage` | private, internal | `tenant-manager` |
-| `<SERVICE_NAME>-tenant-manager-public` | `/api/v4/tenant-manager/registration` | public, private, internal | `tenant-manager` |
+The gateways publish the API under `/api/v1/site-management` and the service serves that path unchanged, so no route rewrites a
+prefix. Routes send traffic to `site-management:8080`:
 
-The two tenant-manager routes are left out when `BASELINE_ORIGIN` is set, as in the tenant-manager chart: a composite
-platform has one tenant-manager, in the baseline. The gateway names come from `ISTIO_PUBLIC_GATEWAY_NAME`,
-`ISTIO_PRIVATE_GATEWAY_NAME` and `INTERNAL_SERVICE_NAME`.
+- **Istio** (`SERVICE_MESH_TYPE: Istio`): one `HTTPRoute` with the parentRefs `public-gateway`, `private-gateway` and
+  `internal-gateway-service`.
+- **Core** (`SERVICE_MESH_TYPE: Core`, the default): three `Mesh` resources with `subKind: RouteConfiguration`, one per gateway,
+  which core-operator reconciles, as the tenant-manager chart does.
 
-With the `Core` mesh the chart renders no routes. There the control-plane holds the routes, and the service does not
-register them, so a deployment on the `Core` mesh has to register `/api/v1/site-management` and the two tenant-manager
-prefixes itself.
+Both carry `/api/v1/site-management` on every gateway and the name alias `/api/v4/tenant-manager/manage/tenants/current/service/name`
+on the public gateway. The tenant-manager routes cover the same alias path on the other gateways.
 
 ## Configuration
 

@@ -298,9 +298,9 @@ SHALL answer `200` with `[]`.
 
 ### Requirement: The APIs exist only under the declarative flag
 
-The service SHALL register the site-management endpoints, under `/api/v1`, and the tenant-manager read endpoints, and
-SHALL start the tenants file watcher, only when `DECLARATIVE_TENANT_ENABLED` is `true`, compared ignoring case. When it
-is absent or has any other value the service SHALL register none of them and SHALL NOT read the tenants file.
+The service SHALL register the site-management endpoints and the tenant-manager read endpoints, and SHALL start the tenant
+watcher they share, only when `declarative.tenant.enabled` is `true`, which the chart sets from `DECLARATIVE_TENANT_ENABLED`.
+Otherwise it SHALL register none of them.
 
 #### Scenario: Flag absent
 
@@ -314,64 +314,84 @@ is absent or has any other value the service SHALL register none of them and SHA
 
 #### Scenario: Flag true
 
-- **WHEN** `DECLARATIVE_TENANT_ENABLED` is `True`
-- **THEN** both APIs answer, and the site-management endpoints are served under `/api/v1`
+- **WHEN** `DECLARATIVE_TENANT_ENABLED` is `true`
+- **THEN** both APIs answer
 
-### Requirement: Services for the replaced microservices
+### Requirement: Site-management Service
 
-With `DECLARATIVE_TENANT_ENABLED` true the chart SHALL render the Services `site-management` and `tenant-manager`, each
-exposing port 8080 and selecting the `core-legacy-api` pods. With it false the chart SHALL render neither, and its other
-output SHALL be unchanged except for the flag's environment variable.
+With `DECLARATIVE_TENANT_ENABLED` true the chart SHALL render a `site-management` Service on port 8080. It SHALL NOT render a
+`tenant-manager` Service, which belongs to the tenant-manager change.
 
-#### Scenario: Flag on
+#### Scenario: Baseline Service
 
-- **WHEN** the chart is rendered with the flag true
-- **THEN** both Services are present beside `config-server`
+- **WHEN** the chart is rendered with the flag true and no `BASELINE_ORIGIN`
+- **THEN** `Service/site-management` selects the `core-legacy-api` pods on port 8080
+
+#### Scenario: Satellite stub
+
+- **WHEN** the chart is rendered with the flag true and `BASELINE_ORIGIN=base`
+- **THEN** `Service/site-management` is of type `ExternalName` with `externalName: site-management.base.svc.cluster.local`, has no selector, and is a Helm hook before the release
 
 #### Scenario: Flag off
 
-- **WHEN** the chart is rendered with the flag false or unset
-- **THEN** neither Service is present and only the `DECLARATIVE_TENANT_ENABLED` environment variable differs from the
-  previous output
+- **WHEN** the chart is rendered with the flag false
+- **THEN** no `site-management` Service of this change is rendered
 
-### Requirement: Site-management gateway route under the Istio mesh
+### Requirement: Site-management gateway routes
 
-With the flag true and `SERVICE_MESH_TYPE` `Istio`, the chart SHALL render an `HTTPRoute` for `/api/v1/site-management`
-on the public, private and internal gateways that rewrites the prefix to `/api/v1/` and targets `site-management`. For
-any other mesh type or with the flag off it SHALL render no `HTTPRoute`.
+With the flag true and no `BASELINE_ORIGIN` the chart SHALL publish the site-management API to the gateways in the mechanism
+of the selected `SERVICE_MESH_TYPE`, without rewriting the path. A satellite SHALL publish no route.
 
 #### Scenario: Istio
 
-- **WHEN** the flag is true and the mesh is `Istio`
-- **THEN** the route is rendered, with the rewrite to `/api/v1/`
-
-#### Scenario: Service name alias
-
-- **WHEN** the flag is true and the mesh is `Istio`
-- **THEN** the same route also sends `/api/v4/tenant-manager/manage/tenants/current/service/name` to `/api/v1/tenants/current/service/name` on `site-management`
+- **WHEN** the flag is true, the mesh is `Istio` and there is no `BASELINE_ORIGIN`
+- **THEN** one `HTTPRoute` is rendered with the parentRefs `public-gateway`, `private-gateway` and `internal-gateway-service`, the
+  path `/api/v1/site-management` and, on the public gateway, the name alias, with no `URLRewrite` filter
 
 #### Scenario: Core mesh
 
-- **WHEN** the flag is true and the mesh is `Core`
-- **THEN** no `HTTPRoute` is rendered
+- **WHEN** the flag is true, the mesh is `Core` and there is no `BASELINE_ORIGIN`
+- **THEN** three `Mesh` resources with `subKind: RouteConfiguration` are rendered, one per gateway, each with destination
+  `cluster: site-management` and `endpoint: http://site-management:8080`, and the public one also carries the name alias
+
+#### Scenario: Satellite publishes no route
+
+- **WHEN** the flag is true and `BASELINE_ORIGIN` is set
+- **THEN** no `HTTPRoute` and no `Mesh` resource for site-management is rendered
 
 #### Scenario: Flag off
 
-- **WHEN** the flag is false and the mesh is `Istio`
-- **THEN** no `HTTPRoute` is rendered
+- **WHEN** the flag is false
+- **THEN** no site-management route is rendered
 
-### Requirement: Tenant-manager gateway routes under the Istio mesh
+### Requirement: Gateway paths are served unchanged
 
-With the flag true, `SERVICE_MESH_TYPE` `Istio` and `BASELINE_ORIGIN` empty, the chart SHALL render `HTTPRoute`s for
-`/api/v4/tenant-manager/manage` on the private and internal gateways and for `/api/v4/tenant-manager/registration` on
-the public, private and internal gateways, both targeting `tenant-manager`.
+The service SHALL answer the site-management endpoints under both `/api/v1/` and `/api/v1/site-management/`, and the name alias
+at `/api/v4/tenant-manager/manage/tenants/current/service/name`, without any path rewrite. The gateways send the public path
+through unchanged, and composite satellites and other direct callers send `/api/v1/` paths. A path that is not provided
+under either prefix SHALL answer `404`.
 
-#### Scenario: Istio baseline
+#### Scenario: Gateway path
 
-- **WHEN** the flag is true, the mesh is `Istio` and `BASELINE_ORIGIN` is empty
-- **THEN** both tenant-manager routes are rendered, and with the site-management route there are three
+- **WHEN** a client calls `GET /api/v1/site-management/openshift-routes` through a gateway
+- **THEN** the service answers it as `GET /api/v1/site-management/openshift-routes`, the same as the `/api/v1/` path
 
-#### Scenario: Istio satellite
+#### Scenario: Name alias at its own path
 
-- **WHEN** the flag is true, the mesh is `Istio` and `BASELINE_ORIGIN` is set
-- **THEN** only the site-management route is rendered
+- **WHEN** a client calls `GET /api/v4/tenant-manager/manage/tenants/current/service/name` with a `Tenant` header
+- **THEN** the service answers the tenant's service name
+
+#### Scenario: Not provided under the gateway prefix
+
+- **WHEN** a client calls `GET /api/v1/site-management/validate`
+- **THEN** the status is `404`
+
+### Requirement: Tenant-manager routes stay with the tenant-manager change
+
+This change SHALL NOT render any route or Service for the tenant-manager paths `/api/v4/tenant-manager/manage`,
+`/registration` and `/watch`, which belong to the tenant-manager capabilities. It adds only the site-management routes listed above.
+
+#### Scenario: Site-management change renders no tenant-manager route
+
+- **WHEN** the chart is rendered with the flag true
+- **THEN** this change adds no `HTTPRoute` or `Mesh` resource whose backend is `tenant-manager`

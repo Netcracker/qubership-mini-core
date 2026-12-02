@@ -9,6 +9,10 @@ LOG_LEVEL: "info"
 
 SERVICE_NAME: "core-legacy-api"
 
+# Version recorded on the Core mesh routes. The deployment pipeline sets it (v1 in Cloud Core); empty is what the
+# runtime registrar sent, because the Deployment does not export `deployment.version`.
+DEPLOYMENT_VERSION: ''
+
 TRACING_ENABLED: false
 TRACING_HOST: 'nc-diagnostic-agent'
 TRACING_SAMPLER_RATELIMITING: 10
@@ -23,6 +27,10 @@ EMAIL_USER: ''
 HTTP_BUFFER_HEADER_MAX_SIZE: 10240
 
 K8S_SERVICE_TYPE: 'CLUSTER_IP'
+SERVICE_MESH_TYPE: 'Core'
+
+DECLARATIVE_TENANT_ENABLED: false
+
 M2M_AUTH_MODE: legacy
 CONSUL_AUTH_MODE: ''
 CONSUL_AUTH_METHOD: ''
@@ -30,13 +38,3 @@ CONSUL_AUTH_AUDIENCE: ''
 CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL: ''
 CORE_TPL_MS_CONSULACL_ENABLED: false
 
-# ============== DECLARATIVE TENANTS ============================
-# true: tenants are declared at deploy time. This service then serves the tenant-manager and site-management APIs
-# (tenants and routes come from the <SERVICE_NAME>-tenants ConfigMap), and the two microservices are not installed.
-DECLARATIVE_TENANT_ENABLED: false
-
-# Gateway routes of those APIs are rendered only for SERVICE_MESH_TYPE Istio.
-SERVICE_MESH_TYPE: 'Core' # Options: Core, Istio
-ISTIO_PUBLIC_GATEWAY_NAME: 'public-gateway'
-ISTIO_PRIVATE_GATEWAY_NAME: 'private-gateway'
-INTERNAL_SERVICE_NAME: 'internal-gateway-service'

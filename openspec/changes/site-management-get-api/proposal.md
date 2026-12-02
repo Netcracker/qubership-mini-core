@@ -20,9 +20,9 @@ can be left out.
   ConfigMap. The file is read on every request.
 - Add the flag `DECLARATIVE_TENANT_ENABLED` (default `false`). Only when it is `true` does the service register the
   site-management and tenant-manager read APIs; with it off nothing is registered and the tenants file is not read.
-- With the flag on, the chart renders the Services `site-management` and `tenant-manager`, both selecting the
-  `core-legacy-api` pods, and, for the Istio mesh, the `HTTPRoute` resources of the two APIs. With the flag off the chart
-  output is unchanged apart from the flag's environment variable.
+- With the flag on and a baseline, the chart renders the `site-management` Service (a satellite gets an `ExternalName` stub
+  to the baseline instead) and the site-management gateway routes: `Mesh` resources for the Core mesh, one `HTTPRoute` for
+  Istio. The `tenant-manager` Service and routes belong to the tenant-manager change.
 - Keep what callers depend on: paths, status codes, the `{"error": ...}` body, the scheme taken from the `async`
   query parameter, `500` for an unknown tenant on `trusted-hosts/{tenantId}`, and the field names and URL shape of
   every answer.
@@ -47,7 +47,7 @@ satellite.
 - `core-legacy-api/core-legacy-api-service`: new `site` package, the flag and the registration in `lib/runner.go`, the
   `declarative.tenant.enabled` and `site.routes.file` defaults in `application.yaml`, regenerated swagger docs.
 - `core-legacy-api/docs` and the README: one page and one row.
-- `core-legacy-api/helm-templates/core-legacy-api`: `alias-services.yaml`, `httproutes.yaml`, two predicates in
-  `_helpers.tpl`, the flag in `deployment.yaml`, and `values.yaml` and `values.schema.json` entries for the flag, the mesh
-  type and the gateway names. The tenants ConfigMap and its mount exist; `routes.json` is another key in it.
+- `core-legacy-api/helm-templates/core-legacy-api`: `site-management-service.yaml`, `site-management-httproute.yaml` and
+  `site-management-routeconfiguration-mesh.yaml`. The flag and the mesh type are defined by the tenant-manager change in
+  `values.yaml`. The tenants ConfigMap and its mount exist; `routes.json` is another key in it.
 - Consumers: unchanged for the endpoints above. The differences are listed in `docs/08-site-management-read-api.md`.

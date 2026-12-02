@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/gofiber/fiber/v3"
@@ -88,7 +87,7 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
-	registerDeclarativeTenantAPIs(app)
+	registerDeclarativeAPIs(app, ctx)
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
@@ -126,48 +125,36 @@ func RunService() {
 	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
 }
 
-// declarativeTenantEnabled reports whether tenants are declared at deploy time. Only then do this service's tenant-manager
-// and site-management APIs exist; otherwise the tenant-manager and site-management microservices serve them.
-func declarativeTenantEnabled() bool {
-	return strings.EqualFold(configloader.GetOrDefaultString("declarative.tenant.enabled", "false"), "true")
-}
-
-// registerDeclarativeTenantAPIs adds the tenant-manager and site-management read APIs, and starts the tenants file
-// watcher they share, when DECLARATIVE_TENANT_ENABLED is true. With the flag off nothing is registered and no file is read.
-func registerDeclarativeTenantAPIs(app *fiber.App) {
-	if !declarativeTenantEnabled() {
-		logger.Info("DECLARATIVE_TENANT_ENABLED is not true: the tenant-manager and site-management APIs are off")
+// registerDeclarativeAPIs serves the tenant-manager and site-management read APIs, and starts the tenant watcher they share,
+// when DECLARATIVE_TENANT_ENABLED is true. Otherwise nothing is registered and no tenant file is read.
+func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
+	if !configloader.GetKoanf().Bool("declarative.tenant.enabled") {
 		return
 	}
-	tenantStore := newTenantStore(ctx)
+	tenantStore := tenant.NewStore()
+	go tenantStore.Watch(ctx)
 	registerTenantEndpoints(app, tenantStore)
 	registerSiteEndpoints(app, tenantStore)
 }
 
-// newTenantStore loads the tenants file and keeps it current until the service shuts down. The file is optional: without
-// it the service serves an empty tenant list, and a later change to the mount is picked up like any other.
-func newTenantStore(ctx context.Context) *tenant.Store {
-	path := tenant.FilePath()
-	store := tenant.NewStore(path)
-	if err := store.Reload(); err != nil {
-		logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", path, err)
-	}
-
-	go store.Watch(ctx, tenant.ReloadInterval())
-
-	return store
-}
-
 func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 	tenantController := tenant.NewController(store)
-	app.Get("/api/v4/tenant-manager/manage/tenants", tenantController.GetTenants)
-	app.Get("/api/v4/tenant-manager/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
-	app.Get("/api/v4/tenant-manager/registration/tenants", tenantController.FindTenantIDByDNS)
+
+	api := app.Group("/api/v4/tenant-manager")
+	api.Get("/manage/tenants", tenantController.GetTenants)
+	api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+	api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+	api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+
+	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children
+	// are both served.
+	api.Get("/watch", tenantController.Watch)
+	api.Get("/watch/*", tenantController.Watch)
 }
 
 // registerSiteEndpoints adds the read-only site-management API. It reads tenants from the same store as the tenant
 // endpoints and routes from the routes file, which is optional like the tenants file.
-func registerSiteEndpoints(app *fiber.App, tenants tenant.SnapshotSource) {
+func registerSiteEndpoints(app *fiber.App, tenants site.Tenants) {
 	site.NewController(site.FilePath(), site.Protocol(), tenants).Register(app)
 }
 

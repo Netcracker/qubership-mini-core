@@ -38,15 +38,28 @@
 - [x] 4.1 Register the tenant-manager and site-management APIs and start the tenants watcher only when
       `DECLARATIVE_TENANT_ENABLED` is true, and serve the site endpoints under `/api/v1`; verify with the tests in
       `lib/runner_test.go` for the flag unset, false and true (any case), and by breaking the gate to see the off-tests fail.
-- [x] 4.2 Add `alias-services.yaml` (`site-management`, `tenant-manager`), `httproutes.yaml`, the helper predicates, the
+- [x] 4.2 (superseded by 4.5) Add `alias-services.yaml` (`site-management`, `tenant-manager`), `httproutes.yaml`, the helper predicates, the
       flag in `deployment.yaml`, and the values and schema entries; verify with `helm template` that the flag off renders
       the previous resources plus the environment variable only, the flag on renders both Services, the Istio mesh renders
       three `HTTPRoute`s, `BASELINE_ORIGIN` leaves only the site-management one, and `helm lint` passes in both modes.
 
-- [x] 4.3 Route `/api/v4/tenant-manager/manage/tenants/current/service/name` to `/api/v1/tenants/current/service/name` in the
+- [x] 4.3 (rewritten by 4.5) Route `/api/v4/tenant-manager/manage/tenants/current/service/name` to `/api/v1/tenants/current/service/name` in the
       site-management `HTTPRoute`; verify with `helm template` that the rule is there and that the flag-off render is unchanged.
 - [x] 4.4 Record that every endpoint is `permitAll` (D10) in the doc page, proposal, design and spec; verify the cost
       statement names the endpoints that needed a token.
+
+## 5. Merge with the tenant-manager branch (2026-12-02)
+
+- [x] 5.1 Adopt the tenant-manager conventions: the flag as a boolean, `Mesh` RouteConfiguration on Core, one HTTPRoute on Istio,
+      a `site-management` Service with a satellite stub, and no tenant-manager Service or route here. Verify with
+      `helm template` in the four combinations (flag off, flag on baseline, flag on satellite, each mesh) and `helm lint`.
+- [x] 5.2 Serve both prefixes and the name alias without a rewrite, catch-alls last. Verify with the site tests and the
+      declarative wiring tests (`lib/declarative_wiring_test.go`).
+- [x] 5.3 Adapt the site package to the tenant store methods (`List`, `ByExternalID`). Verify the site tests pass against a fixed
+      tenant list.
+- [ ] 5.4 Confirm with core-operator owners that two `RouteConfiguration` resources (tenant-manager and site-management) on the
+      same gateway are merged, as the design assumes.
+- [ ] 5.5 Run the flag-on chart in a dev namespace on both meshes and call every site-management endpoint through each gateway.
 
 ## Workflow follow-up
 

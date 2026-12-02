@@ -10,14 +10,6 @@ http:
 
 baseline.fetch.properties: tenant.default.id,bss.tenant.default-id
 
-# The tenant-manager and site-management APIs exist only when this is true (DECLARATIVE_TENANT_ENABLED overrides it).
-declarative.tenant.enabled: false
-
-# Tenants served by the read-only tenant-manager API. The environment variables TENANT_FILE and
-# TENANT_RELOAD_INTERVAL override these values, and the file itself is optional.
-tenant.file: /etc/tenants/tenants.json
-tenant.reload.interval: 30s
-
 # Routes served by the read-only site-management API, read on every request. The environment variable SITE_ROUTES_FILE
 # overrides this value, and the file itself is optional.
 site.routes.file: /etc/tenants/routes.json

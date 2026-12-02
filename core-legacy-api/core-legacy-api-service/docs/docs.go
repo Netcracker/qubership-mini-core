@@ -584,7 +584,7 @@ const docTemplate = `{
                     "400": {
                         "description": "ObjectId is not a UUID",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/tenant.invalidObjectID"
                         }
                     },
                     "404": {
@@ -623,6 +623,41 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v4/tenant-manager/registration/tenants/{id}/name": {
+            "get": {
+                "description": "Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare\nname under a JSON content type, not a JSON string. A value that is not a UUID, as well as one that\nmatches no tenant, answers 404, because tenant-manager rejects a malformed path value before its handler.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tenant Manager"
+                ],
+                "summary": "Get a tenant name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant externalId",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tenant name",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "There is no tenant with such id",
                         "schema": {
                             "type": "string"
                         }
@@ -1625,6 +1660,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "tenant.invalidObjectID": {
+            "type": "object",
+            "properties": {
+                "errorMessage": {
                     "type": "string"
                 }
             }

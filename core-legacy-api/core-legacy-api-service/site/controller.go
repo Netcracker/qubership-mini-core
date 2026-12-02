@@ -12,6 +12,10 @@ import (
 
 const (
 	basePath = "/api/v1"
+	// gatewayPrefix is the path the gateways publish the API under; the service serves it unchanged.
+	gatewayPrefix = "/api/v1/site-management"
+	// tenantManagerNameAlias is the tenant-manager path that consumers use for the service name of the calling tenant.
+	tenantManagerNameAlias = "/api/v4/tenant-manager/manage/tenants/current/service/name"
 
 	// defaultSite is the only site. Site-management could hold several per tenant; tenants here have one.
 	defaultSite = "default"
@@ -23,41 +27,57 @@ const (
 	generalTenant    = "GENERAL"
 )
 
+// Tenants is the part of the tenant store that the API reads.
+type Tenants interface {
+	List() []tenant.Tenant
+	ByExternalID(id string) (tenant.Tenant, bool)
+}
+
 // Controller serves the read-only site-management API from the routes file and the tenants snapshot.
 type Controller struct {
 	path     string
 	protocol string
-	tenants  tenant.SnapshotSource
+	tenants  Tenants
 	logger   logging.Logger
 }
 
 // NewController returns a controller that reads the routes file at path on every request, so a changed ConfigMap is
 // served as soon as the kubelet has published it. protocol is the URL scheme used when a request does not name one.
-func NewController(path, protocol string, tenants tenant.SnapshotSource) *Controller {
+func NewController(path, protocol string, tenants Tenants) *Controller {
 	return &Controller{path: path, protocol: protocol, tenants: tenants, logger: logging.GetLogger("SiteController")}
 }
 
-// Register adds the endpoints at the paths site-management itself served. The gateways rewrite their public
-// /api/v1/site-management prefix to /api/v1, and callers that use the site-management Service directly, such as a
-// composite satellite, send /api/v1 as is. Some of them have three segments, like config-server's
-// /:application/:profile/:label, so they must be registered before the config-server routes.
+// Register adds the endpoints under both paths they are reached by. The public gateway publishes them as
+// /api/v1/site-management/... and the gateway routes send that path to this service unchanged; a caller that uses the
+// site-management Service directly, such as a composite satellite, sends /api/v1/... Both are served, so no route
+// rewrites a prefix. The tenant-manager name alias is served at its own path.
+//
+// The specific routes come first and the catch-alls last: Fiber answers a request with the first route that matches, and
+// a catch-all registered earlier would answer every path below its prefix. Some paths have three segments, like
+// config-server's /:application/:profile/:label, so these routes are registered before the config-server routes.
 func (ctrl *Controller) Register(app *fiber.App) {
-	app.Get(basePath+"/trusted-hosts", ctrl.withRoutes(ctrl.GetTrustedHosts))
-	app.Get(basePath+"/trusted-hosts/:tenantId", ctrl.withRoutes(ctrl.GetTenantTrustedHosts))
-	app.Get(basePath+"/annotated-routes", ctrl.withRoutes(ctrl.GetAnnotatedRoutes))
-	app.Get(basePath+"/identity-provider-route", ctrl.withRoutes(ctrl.GetIdentityProviderRoute))
-	app.Get(basePath+"/tenants/current/services", ctrl.withRoutes(ctrl.GetCurrentServices))
-	app.Get(basePath+"/tenants/current/service/name", ctrl.GetServiceName)
-	app.Get(basePath+"/routes", ctrl.withRoutes(ctrl.GetRoutes))
-	app.Get(basePath+"/routes/:tenantId", ctrl.withRoutes(ctrl.GetTenantRoutes))
-	app.Get(basePath+"/routes/:tenantId/site", ctrl.withRoutes(ctrl.GetSite))
-	app.Get(basePath+"/search", ctrl.withRoutes(ctrl.Search))
-	app.Get(basePath+"/openshift-routes", ctrl.withRoutes(ctrl.GetOpenshiftRoutes))
-	app.Get(basePath+"/public-services", ctrl.GetPublicServices)
-	// Any other path under /api/v1 is a site-management endpoint this API does not provide. Without this, a path with three
-	// segments such as /api/v1/validate would fall through to config-server's /:application/:profile/:label and be answered
-	// with 200 and an empty environment for an application called "api".
-	app.Get(basePath+"/*", ctrl.NotProvided)
+	for _, prefix := range []string{basePath, gatewayPrefix} {
+		app.Get(prefix+"/trusted-hosts", ctrl.withRoutes(ctrl.GetTrustedHosts))
+		app.Get(prefix+"/trusted-hosts/:tenantId", ctrl.withRoutes(ctrl.GetTenantTrustedHosts))
+		app.Get(prefix+"/annotated-routes", ctrl.withRoutes(ctrl.GetAnnotatedRoutes))
+		app.Get(prefix+"/identity-provider-route", ctrl.withRoutes(ctrl.GetIdentityProviderRoute))
+		app.Get(prefix+"/tenants/current/services", ctrl.withRoutes(ctrl.GetCurrentServices))
+		app.Get(prefix+"/tenants/current/service/name", ctrl.GetServiceName)
+		app.Get(prefix+"/routes", ctrl.withRoutes(ctrl.GetRoutes))
+		app.Get(prefix+"/routes/:tenantId", ctrl.withRoutes(ctrl.GetTenantRoutes))
+		app.Get(prefix+"/routes/:tenantId/site", ctrl.withRoutes(ctrl.GetSite))
+		app.Get(prefix+"/search", ctrl.withRoutes(ctrl.Search))
+		app.Get(prefix+"/openshift-routes", ctrl.withRoutes(ctrl.GetOpenshiftRoutes))
+		app.Get(prefix+"/public-services", ctrl.GetPublicServices)
+	}
+	app.Get(tenantManagerNameAlias, ctrl.GetServiceName)
+
+	// Any other path under either prefix is a site-management endpoint this API does not provide. Without this, a path with
+	// three segments such as /api/v1/validate would fall through to config-server's /:application/:profile/:label and be
+	// answered with 200 and an empty environment for an application called "api".
+	for _, prefix := range []string{basePath, gatewayPrefix} {
+		app.Get(prefix+"/*", ctrl.NotProvided)
+	}
 }
 
 // withRoutes reads the routes file for a handler. A file that cannot be read or parsed answers 500, as any failure to
@@ -114,7 +134,7 @@ func (ctrl *Controller) GetTrustedHosts(c fiber.Ctx, routes Routes) error {
 // @Router /api/v1/trusted-hosts/{tenantId} [get]
 func (ctrl *Controller) GetTenantTrustedHosts(c fiber.Ctx, routes Routes) error {
 	id := c.Params("tenantId")
-	t, found := ctrl.tenants.Snapshot().ByExternalID(id)
+	t, found := ctrl.tenants.ByExternalID(id)
 	if !found {
 		return respondWithError(c, http.StatusInternalServerError, notPresent(id))
 	}
@@ -192,7 +212,7 @@ func (ctrl *Controller) GetIdentityProviderRoute(c fiber.Ctx, routes Routes) err
 func (ctrl *Controller) GetCurrentServices(c fiber.Ctx, routes Routes) error {
 	owner := ""
 	if id := c.Get("Tenant"); id != "" {
-		t, found := ctrl.tenants.Snapshot().ByExternalID(id)
+		t, found := ctrl.tenants.ByExternalID(id)
 		if !found {
 			c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
 			return c.Status(http.StatusInternalServerError).SendString(notPresent(id))
@@ -270,7 +290,7 @@ func hasHost(routes []Route, host string) bool {
 // @Router /api/v1/routes [get]
 func (ctrl *Controller) GetRoutes(c fiber.Ctx, routes Routes) error {
 	schemes := []Scheme{}
-	for _, t := range ctrl.tenants.Snapshot().List() {
+	for _, t := range ctrl.tenants.List() {
 		if t.ExternalID != "" {
 			schemes = append(schemes, newScheme(t, visibleTo(c, routes, t.ExternalID)))
 		}
@@ -291,7 +311,7 @@ func (ctrl *Controller) GetRoutes(c fiber.Ctx, routes Routes) error {
 // @Router /api/v1/routes/{tenantId} [get]
 func (ctrl *Controller) GetTenantRoutes(c fiber.Ctx, routes Routes) error {
 	id := c.Params("tenantId")
-	t, found := ctrl.tenants.Snapshot().ByExternalID(id)
+	t, found := ctrl.tenants.ByExternalID(id)
 	if !found {
 		return respondWithError(c, http.StatusNotFound, notPresent(id))
 	}
@@ -318,7 +338,7 @@ func (ctrl *Controller) GetSite(c fiber.Ctx, routes Routes) error {
 		return respondWithError(c, http.StatusBadRequest, "URL is not specified")
 	}
 	id := c.Params("tenantId")
-	t, found := ctrl.tenants.Snapshot().ByExternalID(id)
+	t, found := ctrl.tenants.ByExternalID(id)
 	if !found {
 		return respondWithError(c, http.StatusInternalServerError, notPresent(id))
 	}
@@ -349,7 +369,7 @@ func (ctrl *Controller) Search(c fiber.Ctx, routes Routes) error {
 	}
 
 	result := []Scheme{}
-	for _, t := range ctrl.tenants.Snapshot().List() {
+	for _, t := range ctrl.tenants.List() {
 		if t.ExternalID == "" {
 			continue
 		}
@@ -376,7 +396,7 @@ func (ctrl *Controller) GetServiceName(c fiber.Ctx) error {
 	if id == "" {
 		return respondWithError(c, http.StatusBadRequest, "Tenant id is not specified")
 	}
-	t, found := ctrl.tenants.Snapshot().ByExternalID(id)
+	t, found := ctrl.tenants.ByExternalID(id)
 	if !found {
 		return respondWithError(c, http.StatusInternalServerError, notPresent(id))
 	}
@@ -457,7 +477,7 @@ func (ctrl *Controller) tenantServices(c fiber.Ctx, routes Routes) ([]Service, *
 	}
 
 	owner := ""
-	if t, found := ctrl.tenants.Snapshot().ByExternalID(id); found {
+	if t, found := ctrl.tenants.ByExternalID(id); found {
 		owner = t.ExternalID
 	} else if c.Query("ignoreMissing") != "true" {
 		return nil, &httpError{http.StatusNotFound, notPresent(id)}

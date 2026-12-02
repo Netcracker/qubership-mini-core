@@ -1,0 +1,92 @@
+{{- if and .Values.DECLARATIVE_TENANT_ENABLED (eq .Values.SERVICE_MESH_TYPE "Core") (empty .Values.BASELINE_ORIGIN) }}
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: RouteConfiguration
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-site-management-internal-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'core-operator'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  gateways: [ "internal-gateway-service" ]
+  virtualServices:
+    - name: "internal-gateway-service"
+      hosts: [ "*" ]
+      routeConfiguration:
+        version: '{{ .Values.DEPLOYMENT_VERSION }}'
+        routes:
+          - destination:
+              cluster: "site-management"
+              endpoint: "http://site-management:8080"
+            rules:
+              - match:
+                  prefix: /api/v1/site-management
+                allowed: true
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: RouteConfiguration
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-site-management-private-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'core-operator'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  gateways: [ "private-gateway-service" ]
+  virtualServices:
+    - name: "private-gateway-service"
+      hosts: [ "*" ]
+      routeConfiguration:
+        version: '{{ .Values.DEPLOYMENT_VERSION }}'
+        routes:
+          - destination:
+              cluster: "site-management"
+              endpoint: "http://site-management:8080"
+            rules:
+              - match:
+                  prefix: /api/v1/site-management
+                allowed: true
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: RouteConfiguration
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-site-management-public-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'core-operator'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  gateways: [ "public-gateway-service" ]
+  virtualServices:
+    - name: "public-gateway-service"
+      hosts: [ "*" ]
+      routeConfiguration:
+        version: '{{ .Values.DEPLOYMENT_VERSION }}'
+        routes:
+          - destination:
+              cluster: "site-management"
+              endpoint: "http://site-management:8080"
+            rules:
+              - match:
+                  prefix: /api/v1/site-management
+                allowed: true
+              - match:
+                  prefix: /api/v4/tenant-manager/manage/tenants/current/service/name
+                allowed: true
+{{- end }}

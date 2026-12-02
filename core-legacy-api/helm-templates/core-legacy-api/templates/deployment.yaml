@@ -75,12 +75,10 @@ spec:
         - name: topology
           configMap:
             name: topology
-{{ if include "core-legacy-api.declarativeTenantEnabled" . }}
         - name: tenants
           configMap:
             name: '{{ .Values.SERVICE_NAME }}-tenants'
             optional: true
-{{ end }}
         - name: pod-secrets
           projected:
             sources:
@@ -120,11 +118,9 @@ spec:
             - name: topology
               mountPath: /etc/topology
               readOnly: true
-{{ if include "core-legacy-api.declarativeTenantEnabled" . }}
             - name: tenants
               mountPath: /etc/tenants
               readOnly: true
-{{ end }}
           args:
             - /app/core-legacy-api
           ports:
@@ -134,8 +130,6 @@ spec:
           env:
             - name: M2M_AUTH_MODE
               value: '{{ .Values.M2M_AUTH_MODE }}'
-            - name: DECLARATIVE_TENANT_ENABLED
-              value: '{{ include "core-legacy-api.declarativeTenantEnabled" . | default "false" }}'
             - name: MICROSERVICE_NAME
               value: '{{ .Values.SERVICE_NAME }}'
             - name: CLOUD_NAMESPACE
@@ -178,6 +172,12 @@ spec:
               value: '{{ .Values.CLOUD_PROTOCOL }}'
             - name: BASELINE_PROJ
               value: '{{ .Values.BASELINE_PROJ }}'
+            - name: BASELINE_ORIGIN
+              value: '{{ .Values.BASELINE_ORIGIN }}'
+            - name: SERVICE_MESH_TYPE
+              value: '{{ .Values.SERVICE_MESH_TYPE }}'
+            - name: DECLARATIVE_TENANT_ENABLED
+              value: '{{ .Values.DECLARATIVE_TENANT_ENABLED }}'
             - name: CONSUL_URL
               value: '{{ .Values.CONSUL_URL }}'
             - name: CONSUL_AUTH_MODE

@@ -106,6 +106,11 @@ definitions:
       status:
         type: string
     type: object
+  tenant.invalidObjectID:
+    properties:
+      errorMessage:
+        type: string
+    type: object
 info:
   contact: {}
   description: |-
@@ -1055,7 +1060,7 @@ paths:
         "400":
           description: ObjectId is not a UUID
           schema:
-            type: string
+            $ref: '#/definitions/tenant.invalidObjectID'
         "404":
           description: No tenant with that identifier
           schema:
@@ -1085,6 +1090,32 @@ paths:
           schema:
             type: string
       summary: Find a tenant identifier by name
+      tags:
+      - Tenant Manager
+  /api/v4/tenant-manager/registration/tenants/{id}/name:
+    get:
+      description: |-
+        Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare
+        name under a JSON content type, not a JSON string. A value that is not a UUID, as well as one that
+        matches no tenant, answers 404, because tenant-manager rejects a malformed path value before its handler.
+      parameters:
+      - description: Tenant externalId
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Tenant name
+          schema:
+            type: string
+        "404":
+          description: There is no tenant with such id
+          schema:
+            type: string
+      summary: Get a tenant name
       tags:
       - Tenant Manager
   /applications:

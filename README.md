@@ -2,8 +2,8 @@
 
 `core-legacy-api` serves the config-server REST API and stores the properties in Consul. A service that reads its
 configuration from config-server can read it from `core-legacy-api` at the same paths. The differences are listed in
-[API differences](#api-differences). It also serves the read-only tenant-manager endpoints from a tenants file, see
-[Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
+[API differences](#api-differences). With `DECLARATIVE_TENANT_ENABLED=true` it also serves the read-only tenant-manager
+endpoints from a tenants file, see [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
 
 ## How properties are stored
 
@@ -28,6 +28,7 @@ Properties that are already stored keep their values. See
 | [Replacing config-server](core-legacy-api/docs/06-replacing-config-server.md) | What a deployment that replaces config-server with `core-legacy-api` has to check: Kubernetes resource names, Consul access, Helm parameters, endpoints, API behavior, metrics, health, and tracing |
 | [Site-management read API](core-legacy-api/docs/08-site-management-read-api.md) | The read-only site-management endpoints under `/api/v1`, the `DECLARATIVE_TENANT_ENABLED` flag that turns them on with their Services and gateway routes, the `routes.json` file they read, and what site-management 2.13.1 offered that they do not |
 | [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints, the tenants file they are served from, its reload, and the tenant fields |
+| [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints and the `/watch` change stream, the tenants file they are served from, its reload, and the tenant fields |
 
 ## Deployment parameters
 
@@ -40,8 +41,8 @@ The parameters below configure the service itself.
 | `CONSUL_URL` | none | URL of the Consul server that stores the properties. The service does not start without it. |
 | `CONSUL_AUTH_MODE` | empty, which takes `M2M_AUTH_MODE` | How the service gets its Consul ACL tokens: `legacy`, `hybrid`, or `k8s`. Set it only for testing; a deployment sets `M2M_AUTH_MODE` alone. See [Consul access](core-legacy-api/docs/06-replacing-config-server.md#consul-access). |
 | `BASELINE_PROJ` | none | Namespace of a config-server whose `global` properties `tenant.default.id` and `bss.tenant.default-id` are copied to `global` when `global` does not have them. Unset, or an unreachable config-server, skips the copy. |
-| `DECLARATIVE_TENANT_ENABLED` | `false` | `true` turns on the tenant-manager and site-management read APIs, and renders the `tenant-manager` and `site-management` Services. See [Site-management read API](core-legacy-api/docs/08-site-management-read-api.md#enabling). |
-| `SERVICE_MESH_TYPE` | `Core` | `Istio` also renders the `HTTPRoute` resources of those two APIs when `DECLARATIVE_TENANT_ENABLED` is `true`. The gateway names are `ISTIO_PUBLIC_GATEWAY_NAME`, `ISTIO_PRIVATE_GATEWAY_NAME` and `INTERNAL_SERVICE_NAME`. |
+| `DECLARATIVE_TENANT_ENABLED` | `false` | `true` turns on the tenant-manager and site-management read APIs, renders the `site-management` Service (a stub on a satellite) and publishes the gateway routes of both APIs on a baseline. See [Site-management read API](core-legacy-api/docs/08-site-management-read-api.md#enabling). |
+| `SERVICE_MESH_TYPE` | `Core` | `Core` publishes the routes as `Mesh` resources and `Istio` as an `HTTPRoute`. Both are rendered only when `DECLARATIVE_TENANT_ENABLED` is `true` on a baseline. |
 | `LOG_LEVEL` | `info` | Log level. |
 | `TRACING_ENABLED` | `false` | Sends traces to `TRACING_HOST`. |
 | `TRACING_HOST` | `nc-diagnostic-agent` | Tracing collector host. |
@@ -49,7 +50,8 @@ The parameters below configure the service itself.
 | `HTTP_BUFFER_HEADER_MAX_SIZE` | `10240` | Largest request header the service accepts, in bytes. Also written to `global` as `http.buffer.header.max.size`. |
 
 The Deployment also mounts a `<SERVICE_NAME>-tenants` ConfigMap, provided by the deployment rather than this chart, at
-`/etc/tenants`. The service serves the tenants from it and follows its changes; the mount is optional. See
+`/etc/tenants`. With `DECLARATIVE_TENANT_ENABLED=true` the service serves the tenants from it, follows its changes and
+streams them on `/api/v4/tenant-manager/watch`; the mount is optional. See
 [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
 
 These parameters only set default properties, which are written when the property is not stored yet. The properties

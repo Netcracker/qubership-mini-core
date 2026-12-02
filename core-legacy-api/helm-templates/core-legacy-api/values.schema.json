@@ -7,7 +7,7 @@
     "DEPLOYMENT_SESSION_ID"
   ],
   "description": "The JSON schema for core-legacy-api.",
-  "default": { },
+  "default": {},
   "examples": [
     {
       "PAAS_PLATFORM": "KUBERNETES",
@@ -54,6 +54,16 @@
           "type": "string"
         }
       ]
+    },
+    "DEPLOYMENT_VERSION": {
+      "$id": "#/properties/DEPLOYMENT_VERSION",
+      "description": "Version recorded on the Core mesh routes, set by the deployment pipeline. Empty is what the runtime registrar sent, because the Deployment does not export deployment.version",
+      "examples": [
+        "v1"
+      ],
+      "internal": false,
+      "title": "The DEPLOYMENT_VERSION schema",
+      "type": "string"
     },
     "DEPLOYMENT_SESSION_ID": {
       "$id": "#/properties/DEPLOYMENT_SESSION_ID",
@@ -388,7 +398,12 @@
       "type": "string",
       "title": "The CONSUL_AUTH_MODE schema",
       "description": "For testing only. How the service gets its Consul ACL tokens: legacy, hybrid, or k8s. Empty means the value of M2M_AUTH_MODE",
-      "enum": ["", "legacy", "hybrid", "k8s"],
+      "enum": [
+        "",
+        "legacy",
+        "hybrid",
+        "k8s"
+      ],
       "envSpecific": true
     },
     "CONSUL_AUTH_METHOD": {
@@ -447,6 +462,27 @@
       "description": "K8S service type",
       "default": "CLUSTER_IP",
       "internal": true
+    },
+    "SERVICE_MESH_TYPE": {
+      "$id": "#/properties/SERVICE_MESH_TYPE",
+      "type": "string",
+      "enum": [
+        "Core",
+        "Istio"
+      ],
+      "description": "Service mesh. Gateway routes of the tenant-manager and site-management APIs are HTTPRoute resources for Istio only",
+      "default": "Core",
+      "internal": true,
+      "title": "The SERVICE_MESH_TYPE schema"
+    },
+    "DECLARATIVE_TENANT_ENABLED": {
+      "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
+      "$ref": "#/definitions/booleanOrString",
+      "description": "Tenants are declared at deploy time: core-legacy-api serves the tenant-manager and site-management read APIs, with their Services and gateway routes, and the two microservices are not installed",
+      "examples": [
+        false
+      ],
+      "title": "The DECLARATIVE_TENANT_ENABLED schema"
     },
     "HPA_ENABLED": {
       "$id": "#/properties/HPA_ENABLED",
@@ -629,7 +665,9 @@
       "$id": "#/properties/PROBE_STARTUP_INITIAL_DELAY_SECONDS",
       "description": "Number of seconds after the container has started before startup probes are initiated",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_INITIAL_DELAY_SECONDS scheme",
       "type": "integer"
@@ -638,7 +676,9 @@
       "$id": "#/properties/PROBE_STARTUP_TIMEOUT_SECONDS",
       "description": "Number of seconds after which the probe times out",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_TIMEOUT_SECONDS scheme",
       "type": "integer"
@@ -647,7 +687,9 @@
       "$id": "#/properties/PROBE_STARTUP_PERIOD_SECONDS",
       "description": "How often to perform the probe",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_PERIOD_SECONDS scheme",
       "type": "integer"
@@ -656,7 +698,9 @@
       "$id": "#/properties/PROBE_STARTUP_FAILURE_THRESHOLD",
       "description": "Number of consecutive failures for the probe to be considered failed.",
       "envSpecific": true,
-      "examples": [10],
+      "examples": [
+        10
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_FAILURE_THRESHOLD scheme",
       "type": "integer"
@@ -665,7 +709,9 @@
       "$id": "#/properties/PROBE_LIVENESS_INITIAL_DELAY_SECONDS",
       "description": "Number of seconds after the container has started before liveness probes are initiated",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_INITIAL_DELAY_SECONDS scheme",
       "type": "integer"
@@ -674,7 +720,9 @@
       "$id": "#/properties/PROBE_LIVENESS_TIMEOUT_SECONDS",
       "description": "Number of seconds after which the probe times out",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_TIMEOUT_SECONDS scheme",
       "type": "integer"
@@ -683,7 +731,9 @@
       "$id": "#/properties/PROBE_LIVENESS_PERIOD_SECONDS",
       "description": "How often to perform the probe",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_PERIOD_SECONDS scheme",
       "type": "integer"
@@ -692,7 +742,9 @@
       "$id": "#/properties/PROBE_LIVENESS_FAILURE_THRESHOLD",
       "description": "Number of consecutive failures for the probe to be considered failed.",
       "envSpecific": true,
-      "examples": [10],
+      "examples": [
+        10
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_FAILURE_THRESHOLD scheme",
       "type": "integer"
@@ -701,7 +753,9 @@
       "$id": "#/properties/PROBE_READINESS_INITIAL_DELAY_SECONDS",
       "description": "Number of seconds after the container has started before readiness probes are initiated",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_INITIAL_DELAY_SECONDS scheme",
       "type": "integer"
@@ -710,7 +764,9 @@
       "$id": "#/properties/PROBE_READINESS_TIMEOUT_SECONDS",
       "description": "Number of seconds after which the probe times out",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_TIMEOUT_SECONDS scheme",
       "type": "integer"
@@ -719,7 +775,9 @@
       "$id": "#/properties/PROBE_READINESS_PERIOD_SECONDS",
       "description": "How often to perform the probe",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_PERIOD_SECONDS scheme",
       "type": "integer"
@@ -728,7 +786,9 @@
       "$id": "#/properties/PROBE_READINESS_FAILURE_THRESHOLD",
       "description": "Number of consecutive failures for the probe to be considered failed.",
       "envSpecific": true,
-      "examples": [10],
+      "examples": [
+        10
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_FAILURE_THRESHOLD scheme",
       "type": "integer"
@@ -737,59 +797,23 @@
       "$id": "#/properties/PROBE_READINESS_SUCCESS_THRESHOLD",
       "description": "Minimum consecutive successes for the probe to be considered successful after having failed",
       "envSpecific": true,
-      "examples": [1],
+      "examples": [
+        1
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_SUCCESS_THRESHOLD scheme",
       "type": "integer"
-    },
-    "DECLARATIVE_TENANT_ENABLED": {
-      "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
-      "$ref": "#/definitions/booleanOrString",
-      "description": "Tenants are declared at deploy time: core-legacy-api serves the tenant-manager and site-management read APIs, with their Services and gateway routes, and the two microservices are not installed",
-      "examples": [
-        false
-      ],
-      "title": "The DECLARATIVE_TENANT_ENABLED schema"
-    },
-    "SERVICE_MESH_TYPE": {
-      "$id": "#/properties/SERVICE_MESH_TYPE",
-      "type": "string",
-      "enum": ["Core", "Istio"],
-      "description": "Service mesh. Gateway routes of the tenant-manager and site-management APIs are HTTPRoute resources for Istio only",
-      "default": "Core",
-      "internal": true,
-      "title": "The SERVICE_MESH_TYPE schema"
-    },
-    "ISTIO_PUBLIC_GATEWAY_NAME": {
-      "$id": "#/properties/ISTIO_PUBLIC_GATEWAY_NAME",
-      "type": "string",
-      "description": "Name of the Istio public Gateway",
-      "default": "public-gateway",
-      "internal": true,
-      "title": "The ISTIO_PUBLIC_GATEWAY_NAME schema"
-    },
-    "ISTIO_PRIVATE_GATEWAY_NAME": {
-      "$id": "#/properties/ISTIO_PRIVATE_GATEWAY_NAME",
-      "type": "string",
-      "description": "Name of the Istio private Gateway",
-      "default": "private-gateway",
-      "internal": true,
-      "title": "The ISTIO_PRIVATE_GATEWAY_NAME schema"
-    },
-    "INTERNAL_SERVICE_NAME": {
-      "$id": "#/properties/INTERNAL_SERVICE_NAME",
-      "type": "string",
-      "description": "Name of the internal gateway Service that HTTPRoutes attach to",
-      "default": "internal-gateway-service",
-      "internal": true,
-      "title": "The INTERNAL_SERVICE_NAME schema"
     },
     "M2M_AUTH_MODE": {
       "$id": "#/properties/M2M_AUTH_MODE",
       "type": "string",
       "title": "The M2M_AUTH_MODE schema",
       "description": "Machine-to-machine authentication mode: legacy, hybrid, or k8s",
-      "enum": ["legacy", "hybrid", "k8s"],
+      "enum": [
+        "legacy",
+        "hybrid",
+        "k8s"
+      ],
       "internal": true,
       "default": "legacy"
     }

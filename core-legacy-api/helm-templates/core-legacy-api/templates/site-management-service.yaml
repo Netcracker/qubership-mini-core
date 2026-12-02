@@ -1,0 +1,52 @@
+{{- if .Values.DECLARATIVE_TENANT_ENABLED }}
+{{- if empty .Values.BASELINE_ORIGIN }}
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: 'site-management'
+  labels:
+    name: 'site-management'
+    app.kubernetes.io/name: 'site-management'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+  annotations:
+    netcracker.cloud/start.stage: '0'
+spec:
+  ports:
+    -   name: web
+        port: 8080
+        targetPort: 8080
+  selector:
+    name: '{{ .Values.SERVICE_NAME }}'
+{{- else }}
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: 'site-management'
+  labels:
+    name: 'site-management'
+    app.kubernetes.io/name: 'site-management'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+  annotations:
+    helm.sh/hook: "pre-install,pre-upgrade"
+    helm.sh/hook-weight: "-193"
+    helm.sh/hook-delete-policy: "before-hook-creation"
+spec:
+  ports:
+    -   name: web
+        port: 8080
+        targetPort: 8080
+  type: ExternalName
+  sessionAffinity: None
+  {{- if not (empty .Values.BASELINE_CONTROLLER) }}
+  externalName: 'site-management.{{ .Values.BASELINE_CONTROLLER }}.svc.cluster.local'
+  {{- else }}
+  externalName: 'site-management.{{ .Values.BASELINE_ORIGIN }}.svc.cluster.local'
+  {{- end }}
+{{- end }}
+{{- end }}

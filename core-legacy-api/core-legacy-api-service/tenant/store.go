@@ -5,19 +5,22 @@ import (
 	"sync/atomic"
 )
 
-// Snapshot is an immutable view of the served tenants. A request takes it once and uses it for the whole request.
-type Snapshot struct {
+// file is where the chart mounts the tenants ConfigMap.
+const file = "/etc/tenants/tenants.json"
+
+// snapshot is an immutable view of the served tenants, with the indices every lookup needs.
+type snapshot struct {
 	tenants      []Tenant
 	byExternalID map[string]Tenant
 	byDNS        map[string]Tenant
 }
 
-func newSnapshot(tenants []Tenant) *Snapshot {
+func newSnapshot(tenants []Tenant) *snapshot {
 	if tenants == nil {
 		tenants = []Tenant{}
 	}
 
-	snapshot := &Snapshot{
+	snapshot := &snapshot{
 		tenants:      tenants,
 		byExternalID: make(map[string]Tenant, len(tenants)),
 		byDNS:        make(map[string]Tenant, 2*len(tenants)),
@@ -25,9 +28,11 @@ func newSnapshot(tenants []Tenant) *Snapshot {
 
 	for _, tenant := range tenants {
 		if tenant.ExternalID != "" {
-			snapshot.byExternalID[externalIDKey(tenant.ExternalID)] = tenant
+			snapshot.byExternalID[strings.ToLower(tenant.ExternalID)] = tenant
 		}
-		snapshot.byDNS[strings.ToLower(tenant.Name)] = tenant
+		if tenant.Name != "" {
+			snapshot.byDNS[strings.ToLower(tenant.Name)] = tenant
+		}
 		if tenant.DomainName != "" {
 			snapshot.byDNS[strings.ToLower(tenant.DomainName)] = tenant
 		}
@@ -35,49 +40,62 @@ func newSnapshot(tenants []Tenant) *Snapshot {
 	return snapshot
 }
 
-// List returns every tenant, in the order the tenants file lists them.
-func (s *Snapshot) List() []Tenant {
-	return s.tenants
+// Store serves the tenants of the mounted file. A reload reads the whole file and replaces the snapshot at once; a read
+// or parse failure leaves the previous one in place.
+type Store struct {
+	path    string
+	current atomic.Pointer[snapshot]
+	hub     *hub
 }
 
-// ByExternalID returns the tenant whose external id is id, comparing UUIDs in their canonical form.
-func (s *Snapshot) ByExternalID(id string) (Tenant, bool) {
-	tenant, found := s.byExternalID[externalIDKey(id)]
+// NewStore returns a store holding the tenants file. The file is optional: when it cannot be read the store starts
+// empty, and a later change to the mount is picked up like any other.
+func NewStore() *Store {
+	store := newStore(file)
+	if err := store.reload(); err != nil {
+		logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", file, err)
+	}
+	return store
+}
+
+func newStore(path string) *Store {
+	store := &Store{path: path}
+	store.current.Store(newSnapshot(nil))
+	store.hub = newHub(store)
+	return store
+}
+
+// List returns every tenant, in the order the tenants file lists them. The slice is a copy: the snapshot behind it is
+// shared by every request and must not be mutable from outside.
+func (s *Store) List() []Tenant {
+	tenants := s.current.Load().tenants
+	result := make([]Tenant, len(tenants))
+	copy(result, tenants)
+	return result
+}
+
+// ByExternalID returns the tenant whose external id is id, ignoring case.
+func (s *Store) ByExternalID(id string) (Tenant, bool) {
+	tenant, found := s.current.Load().byExternalID[strings.ToLower(id)]
 	return tenant, found
 }
 
 // ByDNS returns the tenant whose name, or failing that whose domain name, is name, ignoring case.
-func (s *Snapshot) ByDNS(name string) (Tenant, bool) {
-	tenant, found := s.byDNS[strings.ToLower(name)]
+func (s *Store) ByDNS(name string) (Tenant, bool) {
+	tenant, found := s.current.Load().byDNS[strings.ToLower(name)]
 	return tenant, found
 }
 
-// Store keeps the tenants file as a snapshot. Reload reads the whole file and replaces the snapshot; a read or parse
-// failure leaves the previous snapshot in place.
-type Store struct {
-	path    string
-	current atomic.Pointer[Snapshot]
-}
-
-// NewStore returns a store with an empty snapshot. Nothing is read until Reload or Watch is called.
-func NewStore(path string) *Store {
-	store := &Store{path: path}
-	store.current.Store(newSnapshot(nil))
-	return store
-}
-
-// Snapshot returns the currently published snapshot. The value it points to never changes.
-func (s *Store) Snapshot() *Snapshot {
-	return s.current.Load()
-}
-
-// Reload reads the tenants file and publishes it.
-func (s *Store) Reload() error {
-	tenants, err := Load(s.path)
+func (s *Store) reload() error {
+	tenants, err := load(s.path)
 	if err != nil {
 		return err
 	}
 
+	previous := s.current.Load().tenants
 	s.current.Store(newSnapshot(tenants))
+
+	// Published after the swap, so a subscriber never reads an event about a snapshot older than the one it holds.
+	s.hub.broadcast(diff(previous, tenants))
 	return nil
 }

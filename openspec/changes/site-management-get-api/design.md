@@ -18,7 +18,7 @@ a PostgreSQL scheme per tenant. Under deploy-time tenants an operator writes bot
 
 `site` holds the routes model and loader (`routes.go`), the two settings (`config.go`) and the handlers
 (`controller.go`). The only new data is `routes.json`; tenants come from the existing `tenant.Store` through its
-`SnapshotSource` interface, so tenant identity has one source.
+`Tenants` interface, so tenant identity has one source.
 
 ### D2. Read the routes file on every request
 
@@ -41,39 +41,38 @@ de-duplicated. Site-management iterated a map, so its order was never defined. E
 
 Every tenant is `ACTIVE`, so the "tenant is not active" answer of `annotated-routes` cannot occur. No scheme returns `active`.
 
-### D6. The paths site-management served
+### D6. Both paths are served, nothing is rewritten
 
-Handlers are registered under `/api/v1`. The gateways publish them as `/api/v1/site-management/...` and rewrite the
-prefix, as the site-management chart did, and a caller that uses the Service directly, such as a composite satellite
-asking `site-management.<baseline>:8080` for the identity-provider route, sends `/api/v1/...` as is. A prefixed path
-would break the second kind of caller. Several of these paths have three segments, like config-server's
-`/:application/:profile/:label`, so they are registered before the config-server routes.
+The gateways publish the API as `/api/v1/site-management/...`, and direct callers (a composite satellite asking for the
+identity-provider route, for example) send `/api/v1/...`. The service registers both prefixes and answers each path as it
+is sent, so no gateway route rewrites a prefix. That is the shape the tenant-manager routes already use, and the Core mesh
+route resource has no rewrite field. The specific routes are registered before the catch-alls and before the config-server
+routes, because a catch-all or a three-segment config-server route would answer first otherwise.
 
 ### D7. One flag gates both APIs
 
-`DECLARATIVE_TENANT_ENABLED` is read as the property `declarative.tenant.enabled`, default `false`, and compared to
-`true` ignoring case. With it off, `registerDeclarativeTenantAPIs` registers nothing and starts no watcher, so a
-deployment that keeps the microservices behaves as before. The flag is not tied to a mesh type or a feature of the
-tenants file.
+`DECLARATIVE_TENANT_ENABLED` is read by the chart as a boolean and exported to the process as `declarative.tenant.enabled`.
+With it off, `registerDeclarativeAPIs` registers nothing and starts no watcher. The flag is not tied to a mesh type.
 
-### D8. Alias Services under the flag
+### D8. Site-management owns one Service; tenant-manager owns the other
 
-The microservices are not installed with the flag on, but callers still address them by Service name: the gateway
-routes, services in the namespace and composite satellites. The chart renders `site-management` and `tenant-manager`
-Services, each selecting the `core-legacy-api` pods on port 8080, only with the flag on. With it off they would clash
-with the Services of the microservice charts.
+The chart renders the `site-management` Service here, as a ClusterIP on the baseline and an `ExternalName` stub on a satellite.
+The `tenant-manager` Service and its stub belong to the tenant-manager change, and this change does not render them.
 
-### D9. Gateway routes are chart resources
+### D9. Gateway routes follow the tenant-manager chart
 
-For the Istio mesh the chart renders the `HTTPRoute` resources the two microservice charts declared, backed by the alias
-Services: `/api/v1/site-management` (rewritten to `/api/v1/`) on the public, private and internal gateways, and
-`/api/v4/tenant-manager/manage` and `/registration` as in the tenant-manager chart, without them when `BASELINE_ORIGIN`
-is set. Only the prefixes the service answers are routed.
+The Core mesh publishes routes as `Mesh` resources with `subKind: RouteConfiguration`, which core-operator reconciles; the
+tenant-manager chart already uses this, so this change uses it too. The site-management resources are one per gateway,
+separate from the tenant-manager resources. Each service publishes its own RouteConfiguration per gateway, so two services on
+one gateway is the normal case, not a conflict. Istio gets one `HTTPRoute` with the same path rules. The earlier design that
+registered the routes from the service (route-registration) is dropped: it addressed a Service that does not exist and blocked
+without a control plane.
 
-The Core mesh keeps its routes in the control-plane, registered by the service through `route-registration`. This change
-does not register them: the library addresses the microservice by its name, `core-legacy-api`, for which no Service
-exists (the pods are behind `config-server` and the aliases), and `Register` blocks while the control-plane is
-unreachable. A Core-mesh deployment registers the routes itself until a follow-up decides how.
+### D10.1. The tenant store is the tenant source
+
+The site-management API reads tenants through the methods `List` and `ByExternalID` of the tenant store, through the small
+`Tenants` interface it declares. The store reads the tenants file at its fixed path. The earlier settings for that path and
+the reload interval are gone, and nothing in this change configures them.
 
 ### D10. No authorization
 
@@ -102,8 +101,8 @@ replacement; the name is derived (`tenant-` and the lower-case tenant name, at m
   declared state, and `openshift-routes` reports it as such.
 - [`public-services` is always empty and `openshift-routes` ignores its filters.] -> No caller reads them beyond the
   status; documented.
-- [A deployment on the Core mesh gets the Services but no gateway routes.] -> Documented in the doc page; the routes
-  are a follow-up.
+- [Two RouteConfiguration resources on one gateway (tenant-manager and site-management).] -> Accepted as the normal case for
+  services that share a gateway (D9); confirm with core-operator owners (task 5.4).
 - [Everything is reachable without a token, also through the public gateway.] -> Accepted (D10); read-only.
 - [Every GET under `/api/v1/` answers from this API, ahead of a config-server application `api` with profile `v1`.] ->
   Accepted; the routes exist only with the flag on. A catch-all answers `404` for the endpoints not provided, because the

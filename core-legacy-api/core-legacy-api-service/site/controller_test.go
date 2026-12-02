@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,26 +16,35 @@ import (
 
 const (
 	defaultTenant = "38dd47ab-487f-4521-b74f-795fc41d5de0"
-
-	sampleTenants = `[
-		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-		 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"},
-		{"name": "pending"}
-	]`
 )
+
+// sampleTenantList is what the tests answer for: the default tenant, a probe tenant with a domain and a namespace, and a
+// tenant that has no externalId.
+var sampleTenantList = []tenant.Tenant{
+	{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "default"},
+	{ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7", Name: "probe", DomainName: "api-spec-probe", Namespace: "junit-in-k8s"},
+	{Name: "pending"},
+}
+
+// fakeTenants is a fixed tenant list for the tests, so they do not need a tenants file.
+type fakeTenants []tenant.Tenant
+
+func (f fakeTenants) List() []tenant.Tenant { return f }
+
+func (f fakeTenants) ByExternalID(id string) (tenant.Tenant, bool) {
+	for _, t := range f {
+		if t.ExternalID != "" && strings.EqualFold(t.ExternalID, id) {
+			return t, true
+		}
+	}
+	return tenant.Tenant{}, false
+}
 
 func newTestApp(t *testing.T, routes string) *fiber.App {
 	t.Helper()
 
-	tenantsPath := filepath.Join(t.TempDir(), "tenants.json")
-	require.NoError(t, os.WriteFile(tenantsPath, []byte(sampleTenants), 0o600))
-	store := tenant.NewStore(tenantsPath)
-	err := store.Reload()
-	require.NoError(t, err)
-
 	app := fiber.New()
-	NewController(writeRoutes(t, routes), "https", store).Register(app)
+	NewController(writeRoutes(t, routes), "https", fakeTenants(sampleTenantList)).Register(app)
 	return app
 }
 
@@ -281,9 +289,8 @@ func TestMalformedRoutesFileIs500(t *testing.T) {
 
 func TestRoutesFileChangeIsServedWithoutRestart(t *testing.T) {
 	routesPath := writeRoutes(t, `{}`)
-	store := tenant.NewStore(filepath.Join(t.TempDir(), "absent.json"))
 	app := fiber.New()
-	NewController(routesPath, "https", store).Register(app)
+	NewController(routesPath, "https", fakeTenants(nil)).Register(app)
 
 	_, before := doGet(t, app, basePath+"/openshift-routes")
 	require.NoError(t, os.WriteFile(routesPath, []byte(`{"routes": [{"id": "ui", "host": "ui.example.com"}]}`), 0o600))
@@ -335,7 +342,7 @@ func TestRoutesWithoutMergingGeneralRoutes(t *testing.T) {
 
 func TestRoutesWithoutTenantsIsEmptyList(t *testing.T) {
 	app := fiber.New()
-	NewController(writeRoutes(t, sampleRoutes), "https", tenant.NewStore(filepath.Join(t.TempDir(), "absent.json"))).Register(app)
+	NewController(writeRoutes(t, sampleRoutes), "https", fakeTenants(nil)).Register(app)
 
 	_, body := doGet(t, app, basePath+"/routes")
 
@@ -433,4 +440,33 @@ func TestServiceNameErrors(t *testing.T) {
 func TestServiceNameIsLowerCaseAndAtMost63Characters(t *testing.T) {
 	assert.Equal(t, "tenant-probe", serviceName(tenant.Tenant{Name: "Probe"}))
 	assert.Len(t, serviceName(tenant.Tenant{Name: strings.Repeat("A", 70)}), 63)
+}
+
+// The gateways send /api/v1/site-management/... to the service unchanged, so the prefixed paths are served too.
+func TestGatewayPrefixIsServedUnchanged(t *testing.T) {
+	app := newTestApp(t, sampleRoutes)
+
+	resp, body := doGet(t, app, "/api/v1/site-management/openshift-routes")
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, body, "pgw.example.com")
+}
+
+// Consumers use the tenant-manager path for the service name of the calling tenant; the route to this service keeps it.
+func TestTenantManagerNameAliasIsServedAtItsOwnPath(t *testing.T) {
+	app := newTestApp(t, sampleRoutes)
+
+	resp, body := doGet(t, app, "/api/v4/tenant-manager/manage/tenants/current/service/name", "Tenant", probeTenant)
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, `"tenant-probe"`, body)
+}
+
+func TestNotProvidedUnderGatewayPrefixIs404(t *testing.T) {
+	app := newTestApp(t, sampleRoutes)
+
+	resp, body := doGet(t, app, "/api/v1/site-management/validate")
+
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.JSONEq(t, `{"error": "This site-management endpoint is not provided"}`, body)
 }
