@@ -10,8 +10,9 @@ file supplied as mounted configuration instead of cluster routes and a site-mana
 ### Requirement: Routes from an optional mounted file
 
 The service SHALL read the routes file at the configured path, `/etc/tenants/routes.json` by default, on every request
-that needs it. The file holds `routes` (each with `id`, `host`, and optionally `name`, `path` and `tenant`) and
-`commonHosts`. An absent file SHALL be an empty configuration. A file that cannot be parsed SHALL make the
+that needs it. The file holds `routes` (each with `id`, `host`, and optionally `name`, `path` and `tenant`). The common
+hosts are read separately, from `common-external-routes.json` in the `tenant-manager-configs` ConfigMap. An absent file SHALL be
+an empty configuration. A file that cannot be parsed SHALL make the
 endpoints that need it answer `500` with `{"error": ...}`.
 
 #### Scenario: File absent
@@ -63,7 +64,7 @@ general routes only.
 ### Requirement: Trusted hosts of all tenants
 
 `GET /api/v1/trusted-hosts` SHALL answer `200` with `{"cloud-common": [...]}`: the hosts of the general routes followed by
-`commonHosts`, without repeats. It SHALL NOT carry a per-tenant list, because no caller reads one.
+the hosts of `common-external-routes.json`, without repeats. It SHALL NOT carry a per-tenant list, because no caller reads one.
 
 #### Scenario: Common hosts
 
@@ -78,7 +79,7 @@ general routes only.
 ### Requirement: Trusted hosts of one tenant
 
 `GET /api/v1/trusted-hosts/{tenantId}` SHALL answer `200` with `{"routes": [...]}`: the
-tenant's own hosts followed by the general route hosts, without `commonHosts`. An unknown tenant SHALL answer `500` with
+tenant's own hosts followed by the general route hosts, without the common hosts. An unknown tenant SHALL answer `500` with
 `{"error": "Tenant <id> is not present in database"}`.
 
 #### Scenario: Tenant and general hosts

@@ -13,3 +13,7 @@ baseline.fetch.properties: tenant.default.id,bss.tenant.default-id
 # Routes served by the read-only site-management API, read on every request. The environment variable SITE_ROUTES_FILE
 # overrides this value, and the file itself is optional.
 site.routes.file: /etc/tenants/routes.json
+
+# Common hosts, read on every request from the tenant-manager-configs ConfigMap. The environment variable SITE_COMMON_FILE
+# overrides this value, and the file itself is optional.
+site.common.file: /etc/tenant-manager-configs/common-external-routes.json

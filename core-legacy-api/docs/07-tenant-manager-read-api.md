@@ -165,7 +165,7 @@ enough; no restart and no pod roll. A file that cannot be read or parsed never r
 
 ## Deployment
 
-The chart mounts a ConfigMap named `<SERVICE_NAME>-tenants` read-only at `/etc/tenants`. The ConfigMap is not part of
+The chart mounts a ConfigMap named `tenants` read-only at `/etc/tenants`. The ConfigMap is not part of
 this chart: the deployment that owns the tenant list creates it, with the tenants under the key `tenants.json` and any
 other keys it needs. The volume is `optional: true`, so a deployment that creates no ConfigMap still starts, with an
 empty tenant list.

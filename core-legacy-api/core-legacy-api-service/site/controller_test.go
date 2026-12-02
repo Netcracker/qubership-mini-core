@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,9 +44,17 @@ func (f fakeTenants) ByExternalID(id string) (tenant.Tenant, bool) {
 
 func newTestApp(t *testing.T, routes string) *fiber.App {
 	t.Helper()
+	return newTestAppWithCommon(t, routes, `["ui.example.com", "pgw.example.com"]`)
+}
 
+// newTestAppWithCommon serves the routes and the tenants, with the given content of common-external-routes.json.
+func newTestAppWithCommon(t *testing.T, routes, common string) *fiber.App {
+	t.Helper()
+
+	commonPath := filepath.Join(t.TempDir(), "common-external-routes.json")
+	require.NoError(t, os.WriteFile(commonPath, []byte(common), 0o600))
 	app := fiber.New()
-	NewController(writeRoutes(t, routes), "https", fakeTenants(sampleTenantList)).Register(app)
+	NewController(writeRoutes(t, routes), commonPath, "https", fakeTenants(sampleTenantList)).Register(app)
 	return app
 }
 
@@ -73,7 +83,7 @@ func TestTrustedHosts(t *testing.T) {
 }
 
 func TestTrustedHostsWithoutAnyConfiguration(t *testing.T) {
-	app := newTestApp(t, `{}`)
+	app := newTestAppWithCommon(t, `{}`, `[]`)
 
 	_, body := doGet(t, app, basePath+"/trusted-hosts")
 
@@ -290,7 +300,7 @@ func TestMalformedRoutesFileIs500(t *testing.T) {
 func TestRoutesFileChangeIsServedWithoutRestart(t *testing.T) {
 	routesPath := writeRoutes(t, `{}`)
 	app := fiber.New()
-	NewController(routesPath, "https", fakeTenants(nil)).Register(app)
+	NewController(routesPath, filepath.Join(t.TempDir(), "absent.json"), "https", fakeTenants(nil)).Register(app)
 
 	_, before := doGet(t, app, basePath+"/openshift-routes")
 	require.NoError(t, os.WriteFile(routesPath, []byte(`{"routes": [{"id": "ui", "host": "ui.example.com"}]}`), 0o600))
@@ -342,7 +352,7 @@ func TestRoutesWithoutMergingGeneralRoutes(t *testing.T) {
 
 func TestRoutesWithoutTenantsIsEmptyList(t *testing.T) {
 	app := fiber.New()
-	NewController(writeRoutes(t, sampleRoutes), "https", fakeTenants(nil)).Register(app)
+	NewController(writeRoutes(t, sampleRoutes), filepath.Join(t.TempDir(), "absent.json"), "https", fakeTenants(nil)).Register(app)
 
 	_, body := doGet(t, app, basePath+"/routes")
 
@@ -469,4 +479,23 @@ func TestNotProvidedUnderGatewayPrefixIs404(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	assert.JSONEq(t, `{"error": "This site-management endpoint is not provided"}`, body)
+}
+
+// A malformed common-external-routes.json answers 500 for the endpoints that report the common hosts, as a malformed routes
+// file does.
+func TestMalformedCommonFileIs500(t *testing.T) {
+	app := newTestAppWithCommon(t, sampleRoutes, `[`)
+
+	resp, body := doGet(t, app, basePath+"/trusted-hosts")
+
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	assert.Contains(t, body, `"error"`)
+}
+
+func TestCommonFilePathDefaultsToTheTenantManagerConfigsMount(t *testing.T) {
+	configloader.Init()
+	defer configloader.Init()
+
+	assert.Equal(t, DefaultCommonFilePath, CommonFilePath())
+	assert.Equal(t, "/etc/tenant-manager-configs/common-external-routes.json", CommonFilePath())
 }

@@ -12,7 +12,8 @@ The API exists only when `DECLARATIVE_TENANT_ENABLED` is `true`; see [Enabling](
 | Data | Source |
 | --- | --- |
 | Tenants: `externalId`, name, domain name, namespace | `tenants.json`, shared with the tenant-manager read API |
-| Routes: which service is published on which host, for which tenant | `routes.json`, in the same ConfigMap |
+| Routes: which service is published on which host, for which tenant | `routes.json`, in the `tenants` ConfigMap |
+| Common hosts, trusted for every tenant | `common-external-routes.json`, in the `tenant-manager-configs` ConfigMap |
 
 Tenants are identified by `externalId`. The tenant-manager `objectId` does not exist.
 
@@ -27,8 +28,7 @@ file is optional: without it every list is empty. A file that cannot be parsed m
      "host": "public-gateway.example.com"},
     {"id": "domain-resolver-frontend", "host": "drf.example.com", "path": "/ui",
      "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"}
-  ],
-  "commonHosts": ["login.other-environment.example.com"]
+  ]
 }
 ```
 
@@ -39,7 +39,6 @@ file is optional: without it every list is empty. A file that cannot be parsed m
 | `host` | Host of the route. Required. |
 | `path` | Path of the route. Defaults to none. |
 | `tenant` | `externalId` of the owning tenant. Without it the route is general and every tenant sees it. |
-| `commonHosts` | Hosts trusted for every tenant that belong to no service, such as the login page of another environment. |
 
 A tenant sees its own routes and the general ones. When both have the same `id` the tenant's route wins.
 
@@ -51,7 +50,7 @@ forms unchanged, so a gateway caller sends the prefixed path and a direct caller
 
 | Endpoint | Answer |
 | --- | --- |
-| `GET /trusted-hosts` | `{"cloud-common": [hosts]}`: the general hosts and `commonHosts`. Per-tenant hosts are at `trusted-hosts/{tenantId}`. |
+| `GET /trusted-hosts` | `{"cloud-common": [hosts]}`: the general hosts and the hosts of `common-external-routes.json`. Per-tenant hosts are at `trusted-hosts/{tenantId}`. |
 | `GET /trusted-hosts/{tenantId}` | `{"routes": [hosts]}`: the tenant's hosts, then the general ones. An unknown tenant answers `500`. |
 | `GET /annotated-routes?tenantId=` | `[{"name", "url"}]` for the tenant. `async` is the URL scheme, not `protocol`. `ignoreMissing=true` gives an unknown tenant the general services. No `tenantId` answers `400`, an unknown tenant `404`. |
 | `GET /identity-provider-route?tenantId=` | One entry, `identity-provider`, whose URL is the URL of `public-gateway-service`. Same parameters and errors as `annotated-routes`. |
@@ -131,9 +130,10 @@ on the public gateway. The tenant-manager routes cover the same alias path on th
 | --- | --- | --- | --- |
 | `declarative.tenant.enabled` | `DECLARATIVE_TENANT_ENABLED` | `false` | Registers this API and the tenant-manager read API |
 | `site.routes.file` | `SITE_ROUTES_FILE` | `/etc/tenants/routes.json` | Path of the routes file |
+| `site.common.file` | `SITE_COMMON_FILE` | `/etc/tenant-manager-configs/common-external-routes.json` | Path of the common hosts, from the `tenant-manager-configs` ConfigMap |
 | `cloud.protocol` | `CLOUD_PROTOCOL` | `https` | Scheme of the URLs when a request does not name one |
 
-The chart already mounts the `<SERVICE_NAME>-tenants` ConfigMap at `/etc/tenants`, so `routes.json` is a second key of
+The chart mounts the `tenants` ConfigMap at `/etc/tenants`, so `routes.json` is a second key of
 that ConfigMap and needs no mount change.
 
 With the flag on, every GET under `/api/v1/` is answered by this API: by an endpoint above, or with `404`. The routes are

@@ -35,16 +35,19 @@ type Tenants interface {
 
 // Controller serves the read-only site-management API from the routes file and the tenants snapshot.
 type Controller struct {
-	path     string
-	protocol string
-	tenants  Tenants
-	logger   logging.Logger
+	path       string
+	commonPath string
+	protocol   string
+	tenants    Tenants
+	logger     logging.Logger
 }
 
-// NewController returns a controller that reads the routes file at path on every request, so a changed ConfigMap is
-// served as soon as the kubelet has published it. protocol is the URL scheme used when a request does not name one.
-func NewController(path, protocol string, tenants Tenants) *Controller {
-	return &Controller{path: path, protocol: protocol, tenants: tenants, logger: logging.GetLogger("SiteController")}
+// NewController returns a controller that reads the routes file at path and the common hosts at commonPath on every
+// request, so a changed ConfigMap is served as soon as the kubelet has published it. protocol is the URL scheme used when a
+// request does not name one.
+func NewController(path, commonPath, protocol string, tenants Tenants) *Controller {
+	return &Controller{path: path, commonPath: commonPath, protocol: protocol, tenants: tenants,
+		logger: logging.GetLogger("SiteController")}
 }
 
 // Register adds the endpoints under both paths they are reached by. The public gateway publishes them as
@@ -87,6 +90,11 @@ func (ctrl *Controller) withRoutes(handler func(fiber.Ctx, Routes) error) fiber.
 		routes, err := Load(ctrl.path)
 		if err != nil {
 			ctrl.logger.ErrorC(c.Context(), "Cannot load the routes file: %v", err)
+			return respondWithError(c, http.StatusInternalServerError, err.Error())
+		}
+		routes.Common, err = LoadCommon(ctrl.commonPath)
+		if err != nil {
+			ctrl.logger.ErrorC(c.Context(), "Cannot load the common hosts: %v", err)
 			return respondWithError(c, http.StatusInternalServerError, err.Error())
 		}
 		return handler(c, routes)

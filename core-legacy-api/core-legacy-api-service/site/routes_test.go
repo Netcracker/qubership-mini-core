@@ -21,8 +21,7 @@ const (
 			 "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
 			{"id": "ui", "host": "probe-ui.example.com", "path": "/ui", "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
 			{"id": "other", "host": "other.example.com", "tenant": "99999999-9999-4999-8999-999999999999"}
-		],
-		"commonHosts": ["ui.example.com", "pgw.example.com"]
+		]
 	}`
 )
 
@@ -46,7 +45,6 @@ func TestLoadAbsentFileIsEmpty(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Empty(t, routes.Routes)
-	assert.Empty(t, routes.CommonHosts)
 }
 
 func TestLoadMalformedFileFails(t *testing.T) {
@@ -108,6 +106,7 @@ func TestHosts(t *testing.T) {
 	assert.Equal(t, []string{"probe-pgw.example.com", "probe-ui.example.com"}, routes.TenantHosts(probeTenant))
 	assert.Equal(t, []string{}, routes.TenantHosts("00000000-0000-4000-8000-000000000000"))
 	assert.Equal(t, []string{"pgw.example.com", "drf.example.com"}, routes.GeneralHosts())
+	routes.Common = []string{"ui.example.com", "pgw.example.com"}
 	assert.Equal(t, []string{"pgw.example.com", "drf.example.com", "ui.example.com"}, routes.CloudCommon())
 }
 
@@ -179,4 +178,30 @@ func TestHostOf(t *testing.T) {
 	for address, host := range tests {
 		assert.Equal(t, host, HostOf(address), address)
 	}
+}
+
+func TestLoadCommonReadsTheHostList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "common-external-routes.json")
+	require.NoError(t, os.WriteFile(path, []byte(`["ui.example.com", "", "login.example.com"]`), 0o600))
+
+	common, err := LoadCommon(path)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ui.example.com", "login.example.com"}, common)
+}
+
+func TestLoadCommonAbsentFileIsEmpty(t *testing.T) {
+	common, err := LoadCommon(filepath.Join(t.TempDir(), "absent.json"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, common)
+}
+
+func TestLoadCommonMalformedFileFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "common-external-routes.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"not": "a list"}`), 0o600))
+
+	_, err := LoadCommon(path)
+
+	assert.Error(t, err)
 }

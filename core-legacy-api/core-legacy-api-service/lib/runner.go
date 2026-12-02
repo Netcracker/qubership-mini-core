@@ -155,7 +155,7 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 // registerSiteEndpoints adds the read-only site-management API. It reads tenants from the same store as the tenant
 // endpoints and routes from the routes file, which is optional like the tenants file.
 func registerSiteEndpoints(app *fiber.App, tenants site.Tenants) {
-	site.NewController(site.FilePath(), site.Protocol(), tenants).Register(app)
+	site.NewController(site.FilePath(), site.CommonFilePath(), site.Protocol(), tenants).Register(app)
 }
 
 func registerShutdownHooks() {

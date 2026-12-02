@@ -30,9 +30,9 @@ type Route struct {
 // Routes is the content of the routes file.
 type Routes struct {
 	Routes []Route `json:"routes"`
-	// CommonHosts are hosts that are trusted for every tenant without belonging to a service, such as the hosts of
-	// another environment's login page. They are reported with the general hosts.
-	CommonHosts []string `json:"commonHosts"`
+	// Common are the hosts of common-external-routes.json, which the controller reads from the tenant-manager-configs
+	// ConfigMap for each request. They are trusted for every tenant, as the general hosts are. They are not in the file.
+	Common []string `json:"-"`
 }
 
 // Load reads the routes file. An absent file is an empty configuration, the same as an absent tenants file. A file that
@@ -64,6 +64,30 @@ func Load(path string) (Routes, error) {
 	}
 	loaded.Routes = routes
 	return loaded, nil
+}
+
+// LoadCommon reads common-external-routes.json: a JSON array of hosts that every tenant trusts. An absent file is an empty
+// list, as an absent routes file is. A file that cannot be parsed is an error.
+func LoadCommon(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var hosts []string
+	if err := json.Unmarshal(data, &hosts); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	common := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		if host != "" {
+			common = append(common, host)
+		}
+	}
+	return common, nil
 }
 
 func (r Route) isGeneral() bool {
@@ -134,7 +158,7 @@ func (r Routes) GeneralHosts() []string {
 // hosts; the list of a single tenant does not, as in site-management.
 func (r Routes) CloudCommon() []string {
 	hosts := r.GeneralHosts()
-	for _, host := range r.CommonHosts {
+	for _, host := range r.Common {
 		hosts = appendUnique(hosts, host)
 	}
 	return hosts

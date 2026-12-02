@@ -14,6 +14,15 @@ func FilePath() string {
 	return configloader.GetOrDefaultString("site.routes.file", DefaultFilePath)
 }
 
+// DefaultCommonFilePath is where the chart mounts the tenant-manager-configs ConfigMap, which holds the common hosts in
+// common-external-routes.json.
+const DefaultCommonFilePath = "/etc/tenant-manager-configs/common-external-routes.json"
+
+// CommonFilePath is the path of common-external-routes.json, site.common.file, or DefaultCommonFilePath when it is not set.
+func CommonFilePath() string {
+	return configloader.GetOrDefaultString("site.common.file", DefaultCommonFilePath)
+}
+
 // Protocol is the default URL scheme, cloud.protocol (the CLOUD_PROTOCOL chart parameter), or DefaultProtocol.
 func Protocol() string {
 	return configloader.GetOrDefaultString("cloud.protocol", DefaultProtocol)
