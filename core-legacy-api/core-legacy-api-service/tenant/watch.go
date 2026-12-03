@@ -8,7 +8,7 @@ import (
 	"github.com/go-stomp/stomp/v3"
 	"github.com/go-stomp/stomp/v3/frame"
 	"github.com/go-stomp/stomp/v3/server/client"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 const (
@@ -234,11 +234,11 @@ func (s *session) messageFrame(e event) *frame.Frame {
 
 // Watch is the tenant change stream. It has no Swagger entry: the operation is a WebSocket upgrade, not a request a
 // Swagger UI can send.
-func (ctrl *Controller) Watch(c *fiber.Ctx) error {
-	if !websocket.FastHTTPIsWebSocketUpgrade(c.Context()) {
+func (ctrl *Controller) Watch(c fiber.Ctx) error {
+	if !websocket.FastHTTPIsWebSocketUpgrade(c.RequestCtx()) {
 		return c.Status(fiber.StatusBadRequest).SendString(`"Connection" header must be "Upgrade"`)
 	}
 
 	upgrader := websocket.FastHTTPUpgrader{}
-	return upgrader.Upgrade(c.Context(), ctrl.store.hub.serve)
+	return upgrader.Upgrade(c.RequestCtx(), ctrl.store.hub.serve)
 }
