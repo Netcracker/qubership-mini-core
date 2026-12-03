@@ -13,24 +13,30 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-p=2 GOMAXPROCS=2 GOMEMLIMIT=1GiB
 
 WORKDIR /src/${SOURCE_DIR}/facade-operator-service
 COPY ${SOURCE_DIR}/facade-operator-service/ .
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,id=facade-operator-go-build,target=/root/.cache/go-build \
-    mkdir -p /reports && \
-    go test -mod=readonly -v -count=1 -timeout=15m -coverprofile=/reports/coverage.out ./... 2>&1 | tee /reports/unit-tests.log
 
 RUN --mount=type=bind,target=/build-context \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,id=facade-operator-go-build,target=/root/.cache/go-build \
     set -eu; \
-    mkdir -p /out; \
+    build_dir="$PWD"; \
+    mkdir -p /out /reports; \
     cp application.yaml /out/; \
+    cd /src; \
+    service_dir="./${SOURCE_DIR}/facade-operator-service"; \
+    go work init "$service_dir"; \
+    set -- "$service_dir/..."; \
     if [[ -n "$BOOTSTRAP_DIR" ]]; then \
         cp -a "/build-context/$BOOTSTRAP_DIR" /src/private; \
-        cd /src/private; \
-        go test -mod=readonly -v -count=1 -timeout=15m ./... 2>&1 | tee /reports/bootstrap-tests.log; \
-        cp application.yaml policies.conf /out/; \
+        go work use ./private; \
+        set -- "$@" ./private/...; \
+        cp /src/private/application.yaml /src/private/policies.conf /out/; \
+        build_dir=/src/private; \
     fi; \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -mod=readonly -o /out/facade-operator-service .; \
+    go test -mod=readonly -v -count=1 -timeout=15m \
+        -coverprofile=/reports/coverage.out "$@" 2>&1 | tee /reports/tests.log; \
+    cd "$build_dir"; \
+    GOWORK=off GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
+        go build -mod=readonly -o /out/facade-operator-service .; \
     go version -m /out/facade-operator-service > /reports/build-info.txt; \
     chmod 555 /out/facade-operator-service; \
     chmod 444 /out/*.yaml; \
