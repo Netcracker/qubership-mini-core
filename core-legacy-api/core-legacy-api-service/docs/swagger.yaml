@@ -1,5 +1,5 @@
 definitions:
-  model.ApplicationWithProfiles:
+  github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles:
     properties:
       name:
         type: string
@@ -35,6 +35,24 @@ definitions:
         additionalProperties:
           type: string
         type: object
+    type: object
+  tenant.Tenant:
+    properties:
+      domainName:
+        type: string
+      externalId:
+        type: string
+      name:
+        type: string
+      namespace:
+        type: string
+      status:
+        type: string
+    type: object
+  tenant.invalidObjectID:
+    properties:
+      errorMessage:
+        type: string
     type: object
 info:
   contact: {}
@@ -580,6 +598,111 @@ paths:
             type: object
       tags:
       - Config Properties
+  /api/v4/tenant-manager/manage/tenants:
+    get:
+      description: |-
+        Returns every tenant of the mounted tenants file. The search and routes parameters are accepted for
+        compatibility and do not filter the response: every tenant is reported as ACTIVE.
+      parameters:
+      - description: Ignored, accepted for compatibility
+        in: query
+        name: search
+        type: string
+      - description: Ignored, accepted for compatibility
+        in: query
+        name: routes
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: All tenants
+          schema:
+            items:
+              $ref: '#/definitions/tenant.Tenant'
+            type: array
+      summary: Get the tenant list
+      tags:
+      - Tenant Manager
+  /api/v4/tenant-manager/manage/tenants/{objectId}:
+    get:
+      description: |-
+        Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a
+        UUID for compatibility with tenant-manager; the tenant data itself carries no objectId.
+      parameters:
+      - description: Tenant externalId
+        in: path
+        name: objectId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The tenant
+          schema:
+            $ref: '#/definitions/tenant.Tenant'
+        "400":
+          description: ObjectId is not a UUID
+          schema:
+            $ref: '#/definitions/tenant.invalidObjectID'
+        "404":
+          description: No tenant with that identifier
+          schema:
+            type: string
+      summary: Get one tenant
+      tags:
+      - Tenant Manager
+  /api/v4/tenant-manager/registration/tenants:
+    get:
+      description: |-
+        Returns the externalId of the tenant whose name, or failing that whose domainName, equals the dns parameter,
+        ignoring case. Answers 404 with an empty body when nothing matches or the tenant has no externalId.
+      parameters:
+      - description: Tenant name or domain name
+        in: query
+        name: dns
+        type: string
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: Tenant externalId
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            type: string
+      summary: Find a tenant identifier by name
+      tags:
+      - Tenant Manager
+  /api/v4/tenant-manager/registration/tenants/{id}/name:
+    get:
+      description: |-
+        Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare
+        name under a JSON content type, not a JSON string. A value that is not a UUID, as well as one that
+        matches no tenant, answers 404, because tenant-manager rejects a malformed path value before its handler.
+      parameters:
+      - description: Tenant externalId
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Tenant name
+          schema:
+            type: string
+        "404":
+          description: There is no tenant with such id
+          schema:
+            type: string
+      summary: Get a tenant name
+      tags:
+      - Tenant Manager
   /applications:
     get:
       description: Returns list of configured applications with their profiles
@@ -591,7 +714,7 @@ paths:
             their profiles
           schema:
             items:
-              $ref: '#/definitions/model.ApplicationWithProfiles'
+              $ref: '#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles'
             type: array
         "500":
           description: Internal Server Error

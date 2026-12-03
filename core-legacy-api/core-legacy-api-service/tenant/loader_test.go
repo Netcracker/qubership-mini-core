@@ -1,0 +1,122 @@
+package tenant
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestParse(t *testing.T) {
+	tests := []struct {
+		name     string
+		content  string
+		expected []Tenant
+	}{
+		{
+			name: "valid tenants keep their order and every field",
+			content: `[
+				{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+				{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
+				 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+			]`,
+			expected: []Tenant{
+				{
+					ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
+					Name:       "default",
+					Status:     StatusActive,
+				},
+				{
+					ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
+					Name:       "probe",
+					DomainName: "api-spec-probe",
+					Namespace:  "junit-in-k8s",
+					Status:     StatusActive,
+				},
+			},
+		},
+		{
+			name:    "entry without externalId is served with an empty value",
+			content: `[{"name": "default", "namespace": "ns"}]`,
+			expected: []Tenant{
+				{Name: "default", Namespace: "ns", Status: StatusActive},
+			},
+		},
+		{
+			name:    "entry without name is served as written",
+			content: `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}, {"name": "default"}]`,
+			expected: []Tenant{
+				{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Status: StatusActive},
+				{Name: "default", Status: StatusActive},
+			},
+		},
+		{
+			name: "repeated entries are both served",
+			content: `[
+				{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "first"},
+				{"externalId": "38DD47AB-487F-4521-B74F-795FC41D5DE0", "name": "second"}
+			]`,
+			expected: []Tenant{
+				{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first", Status: StatusActive},
+				{ExternalID: "38DD47AB-487F-4521-B74F-795FC41D5DE0", Name: "second", Status: StatusActive},
+			},
+		},
+		{
+			name:    "status in the file is ignored",
+			content: `[{"name": "default", "status": "SUSPENDED"}]`,
+			expected: []Tenant{
+				{Name: "default", Status: StatusActive},
+			},
+		},
+		{
+			name:    "unknown keys are ignored",
+			content: `[{"name": "default", "services": [], "assets": {}}]`,
+			expected: []Tenant{
+				{Name: "default", Status: StatusActive},
+			},
+		},
+		{
+			name:     "empty array",
+			content:  `[]`,
+			expected: []Tenant{},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tenants, err := parse([]byte(test.content))
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, tenants)
+		})
+	}
+}
+
+func TestParseRejectsNonArray(t *testing.T) {
+	_, err := parse([]byte(`{"tenants": []}`))
+	assert.Error(t, err)
+}
+
+func TestParseRejectsBrokenJSON(t *testing.T) {
+	_, err := parse([]byte(`[{"name": "default"`))
+	assert.Error(t, err)
+}
+
+func TestLoad(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	require.NoError(t, os.WriteFile(path,
+		[]byte(`[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"}]`), 0o600))
+
+	tenants, err := load(path)
+	require.NoError(t, err)
+	require.Len(t, tenants, 1)
+	assert.Equal(t, "default", tenants[0].Name)
+	assert.Equal(t, StatusActive, tenants[0].Status)
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	_, err := load(filepath.Join(t.TempDir(), "absent.json"))
+	assert.Error(t, err)
+	assert.True(t, os.IsNotExist(err))
+}

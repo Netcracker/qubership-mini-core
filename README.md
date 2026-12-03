@@ -2,7 +2,8 @@
 
 `core-legacy-api` serves the config-server REST API and stores the properties in Consul. A service that reads its
 configuration from config-server can read it from `core-legacy-api` at the same paths. The differences are listed in
-[API differences](#api-differences).
+[API differences](#api-differences). With `DECLARATIVE_TENANT_ENABLED=true` it also serves the read-only tenant-manager
+endpoints from a tenants file, see [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
 
 ## How properties are stored
 
@@ -25,6 +26,7 @@ Properties that are already stored keep their values. See
 | [Array keys](core-legacy-api/docs/04-array-keys.md) | Keys such as `list[0]` in the JSON and YAML formats |
 | [Request and response samples](core-legacy-api/docs/05-request-response-samples.md) | One request and response per endpoint |
 | [Replacing config-server](core-legacy-api/docs/06-replacing-config-server.md) | What a deployment that replaces config-server with `core-legacy-api` has to check: Kubernetes resource names, Consul access, Helm parameters, endpoints, API behavior, metrics, health, and tracing |
+| [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints and the `/watch` change stream, the tenants file they are served from, its reload, and the tenant fields |
 
 ## Deployment parameters
 
@@ -42,6 +44,11 @@ The parameters below configure the service itself.
 | `TRACING_HOST` | `nc-diagnostic-agent` | Tracing collector host. |
 | `TRACING_SAMPLER_RATELIMITING` | `10` | Largest number of traces per second, a whole number. |
 | `HTTP_BUFFER_HEADER_MAX_SIZE` | `10240` | Largest request header the service accepts, in bytes. Also written to `global` as `http.buffer.header.max.size`. |
+
+The Deployment also mounts a `tenants` ConfigMap, provided by the deployment rather than this chart, at
+`/etc/tenants`. With `DECLARATIVE_TENANT_ENABLED=true` the service serves the tenants from it, follows its changes and
+streams them on `/api/v4/tenant-manager/watch`; the mount is optional. See
+[Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md).
 
 These parameters only set default properties, which are written when the property is not stored yet. The properties
 go to `global`, and `openshift.server.url` also goes to `tenant-manager`, where it takes precedence over `global`:

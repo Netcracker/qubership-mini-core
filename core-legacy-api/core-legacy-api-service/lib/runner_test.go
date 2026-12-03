@@ -9,6 +9,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/health"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,6 +58,34 @@ func TestProbeEndpoints(t *testing.T) {
 			code, payload := getProbe(t, newProbeTestApp(t), tc.path)
 			assert.Equal(t, tc.wantCode, code, "GET %s", tc.path)
 			assert.Equal(t, tc.wantStatus, payload["status"], "GET %s", tc.path)
+		})
+	}
+}
+
+// TestRegisterTenantEndpoints proves the runner wires every tenant-manager path; with an empty store each handler answers
+// its own "nothing there" response rather than a router 404, which is what a missing route would produce.
+func TestRegisterTenantEndpoints(t *testing.T) {
+	app := fiber.New()
+	registerTenantEndpoints(app, tenant.NewStore())
+
+	cases := []struct {
+		name     string
+		path     string
+		wantCode int
+	}{
+		{"list", "/api/v4/tenant-manager/manage/tenants", http.StatusOK},
+		{"by id", "/api/v4/tenant-manager/manage/tenants/38dd47ab-487f-4521-b74f-795fc41d5de0", http.StatusNotFound},
+		{"dns", "/api/v4/tenant-manager/registration/tenants?dns=default", http.StatusNotFound},
+		{"name", "/api/v4/tenant-manager/registration/tenants/38dd47ab-487f-4521-b74f-795fc41d5de0/name", http.StatusNotFound},
+		{"watch", "/api/v4/tenant-manager/watch", http.StatusBadRequest},
+		{"watch with the client suffix", "/api/v4/tenant-manager/watch/000/abcdefghijklmnop/websocket", http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := app.Test(httptest.NewRequest(http.MethodGet, tc.path, nil))
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+			assert.Equal(t, tc.wantCode, resp.StatusCode, "GET %s", tc.path)
 		})
 	}
 }
