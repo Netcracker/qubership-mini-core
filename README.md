@@ -27,7 +27,6 @@ Properties that are already stored keep their values. See
 | [Request and response samples](core-legacy-api/docs/05-request-response-samples.md) | One request and response per endpoint |
 | [Replacing config-server](core-legacy-api/docs/06-replacing-config-server.md) | What a deployment that replaces config-server with `core-legacy-api` has to check: Kubernetes resource names, Consul access, Helm parameters, endpoints, API behavior, metrics, health, and tracing |
 | [Site-management read API](core-legacy-api/docs/08-site-management-read-api.md) | The read-only site-management endpoints under `/api/v1`, the `DECLARATIVE_TENANT_ENABLED` flag that turns them on with their Services and gateway routes, the `routes.json` file they read, and what site-management 2.13.1 offered that they do not |
-| [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints, the tenants file they are served from, its reload, and the tenant fields |
 | [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints and the `/watch` change stream, the tenants file they are served from, its reload, and the tenant fields |
 
 ## Deployment parameters
