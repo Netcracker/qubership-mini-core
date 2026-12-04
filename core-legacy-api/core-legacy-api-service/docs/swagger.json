@@ -177,40 +177,9 @@
                 }
             }
         },
-        "/api/v1/routes": {
-            "get": {
-                "description": "Returns the route scheme of every tenant that has an externalId. The general routes are merged in unless\nmergeGeneral is false.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the route schemes of all tenants",
-                "parameters": [
-                    {
-                        "type": "boolean",
-                        "description": "Merge the general routes into each scheme, default true",
-                        "name": "mergeGeneral",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.Scheme"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/routes/{tenantId}": {
             "get": {
-                "description": "Returns the tenant with its hosts per service, without a scheme, under the default site. The general routes\nare merged in unless mergeGeneral is false. The site parameter is accepted and ignored: there is one site.",
+                "description": "Returns the tenant with its hosts per service, without a scheme, under the default site. The general routes\nare merged in unless mergeGeneral is false.",
                 "produces": [
                     "application/json"
                 ],
@@ -242,116 +211,6 @@
                     },
                     "404": {
                         "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/routes/{tenantId}/site": {
-            "get": {
-                "description": "Answers the name of the site on which the tenant has the host in the url header, as plain text. There is\none site, so the answer is \"default\" or 404. The header may carry a scheme and a path.",
-                "produces": [
-                    "text/plain"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the site of a URL",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "tenantId",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Host to look for",
-                        "name": "url",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Look in the general routes too, default true",
-                        "name": "mergeGeneral",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "default",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/search": {
-            "get": {
-                "description": "Returns the route scheme of every tenant that has the host among its own routes, ignoring case. The host may\ncarry a scheme and a path. The general routes are not searched.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Find the tenants that have a host",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Host to look for",
-                        "name": "host",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.Scheme"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -411,7 +270,7 @@
         },
         "/api/v1/tenants/current/services": {
             "get": {
-                "description": "The tenant is the externalId in the Tenant header; without it the general services are returned. The\nscheme is the first X-Forwarded-Proto value, else the default. An unknown tenant answers 500 with a plain\ntext body.",
+                "description": "The tenant is the externalId in the Tenant header; without it the general services are returned. The\nscheme is the first X-Forwarded-Proto value, else the default. An unknown tenant answers 500 with a plain\ntext body. Each entry carries the service id, which the Control Panel matches against a portal name.",
                 "produces": [
                     "application/json"
                 ],
@@ -1628,6 +1487,9 @@
         "site.Service": {
             "type": "object",
             "properties": {
+                "id": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },

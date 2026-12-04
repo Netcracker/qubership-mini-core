@@ -1,18 +1,50 @@
 package site
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"net/url"
-	"os"
 	"strings"
-
-	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 )
 
-var logger = logging.GetLogger("SiteRoutes")
+// Service is one entry of a services list. ID is the service's identity: the Control Panel matches it against the service
+// name (for example "service-portal") to find the URL of a portal, so it is part of the answer.
+type Service struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// Realm is the hosts of one tenant: its own routes and the general ones.
+type Realm struct {
+	Routes []string `json:"routes"`
+}
+
+// Realms is the answer of the trusted hosts list: the hosts every tenant trusts.
+type Realms struct {
+	CloudCommon []string `json:"cloud-common"`
+}
+
+// Scheme is a tenant's route scheme: the hosts of each service the tenant sees, under the default site. The tenantId
+// identifies the scheme. The other fields of the scheme were read by no caller, so they are not returned.
+type Scheme struct {
+	TenantID string                         `json:"tenantId"`
+	Sites    map[string]map[string][]string `json:"sites"`
+}
+
+// ClusterRoute is a route in the shape of a cluster route, which is what the openshift-routes callers read.
+type ClusterRoute struct {
+	Metadata ClusterRouteMetadata `json:"metadata"`
+	Spec     ClusterRouteSpec     `json:"spec"`
+}
+
+type ClusterRouteMetadata struct {
+	Name        string            `json:"name"`
+	Annotations map[string]string `json:"annotations"`
+}
+
+type ClusterRouteSpec struct {
+	Host string `json:"host"`
+	Path string `json:"path"`
+}
 
 // Route is one published address of a service. A route with a tenant belongs to that tenant; a route without one is
 // general and every tenant sees it. Site-management derived the same facts from annotated cluster routes.
@@ -30,64 +62,9 @@ type Route struct {
 // Routes is the content of the routes file.
 type Routes struct {
 	Routes []Route `json:"routes"`
-	// Common are the hosts of common-external-routes.json, which the controller reads from the tenant-manager-configs
+	// Common are the hosts of common-external-routes.json, which the repository reads from the tenant-manager-configs
 	// ConfigMap for each request. They are trusted for every tenant, as the general hosts are. They are not in the file.
 	Common []string `json:"-"`
-}
-
-// Load reads the routes file. An absent file is an empty configuration, the same as an absent tenants file. A file that
-// cannot be parsed is an error. Routes without an id or a host cannot be served and are dropped with a warning.
-func Load(path string) (Routes, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Routes{}, nil
-	}
-	if err != nil {
-		return Routes{}, err
-	}
-
-	var loaded Routes
-	if err := json.Unmarshal(data, &loaded); err != nil {
-		return Routes{}, fmt.Errorf("parse %s: %w", path, err)
-	}
-
-	routes := make([]Route, 0, len(loaded.Routes))
-	for i, route := range loaded.Routes {
-		if route.ID == "" || route.Host == "" {
-			logger.Warnf("Skipping route %d: id and host are required", i)
-			continue
-		}
-		if route.Name == "" {
-			route.Name = route.ID
-		}
-		routes = append(routes, route)
-	}
-	loaded.Routes = routes
-	return loaded, nil
-}
-
-// LoadCommon reads common-external-routes.json: a JSON array of hosts that every tenant trusts. An absent file is an empty
-// list, as an absent routes file is. A file that cannot be parsed is an error.
-func LoadCommon(path string) ([]string, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []string{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	var hosts []string
-	if err := json.Unmarshal(data, &hosts); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	common := make([]string, 0, len(hosts))
-	for _, host := range hosts {
-		if host != "" {
-			common = append(common, host)
-		}
-	}
-	return common, nil
 }
 
 func (r Route) isGeneral() bool {
@@ -154,6 +131,15 @@ func (r Routes) GeneralHosts() []string {
 	return hosts
 }
 
+// TrustedHosts are the tenant's own hosts followed by the general ones, without duplicates.
+func (r Routes) TrustedHosts(tenant string) []string {
+	hosts := r.TenantHosts(tenant)
+	for _, host := range r.GeneralHosts() {
+		hosts = appendUnique(hosts, host)
+	}
+	return hosts
+}
+
 // CloudCommon are the general hosts followed by the common hosts. Only the full trusted hosts list reports the common
 // hosts; the list of a single tenant does not, as in site-management.
 func (r Routes) CloudCommon() []string {
@@ -171,18 +157,13 @@ func (r Route) URL(protocol string) string {
 	return fmt.Sprintf("%s://%s/%s", protocol, r.Host, path)
 }
 
-// HostOf returns the host of an address that may carry a scheme and a path, or "" when it cannot be parsed. An address
-// without a scheme is read as https, as site-management read it, so "a.example.com" and "https://a.example.com/" are the
-// same host.
-func HostOf(address string) string {
-	if !strings.HasPrefix(address, "http://") && !strings.HasPrefix(address, "https://") {
-		address = "https://" + address
+// HostsByService groups the hosts of the given routes by service ID, without duplicates.
+func HostsByService(routes []Route) map[string][]string {
+	hosts := map[string][]string{}
+	for _, route := range routes {
+		hosts[route.ID] = appendUnique(hosts[route.ID], route.Host)
 	}
-	parsed, err := url.Parse(address)
-	if err != nil {
-		return ""
-	}
-	return parsed.Host
+	return hosts
 }
 
 func appendUnique(values []string, value string) []string {

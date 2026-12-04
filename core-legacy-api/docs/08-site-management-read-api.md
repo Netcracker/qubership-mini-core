@@ -21,6 +21,12 @@ Tenants are identified by `externalId`. The tenant-manager `objectId` does not e
 file is optional: without it every list is empty. A file that cannot be parsed makes the endpoints that need it answer
 `500 {"error": ...}`. Routes without `id` or `host` are skipped with a warning.
 
+The routes are read through a `RouteRepository` that `site/service` declares and `site/repository` implements. The
+file-backed repository is the current source because the tenant-manager read API has no routes store yet; when it has one,
+its store becomes the repository and the config files stop being read. The code is split into `site/controller`,
+`site/service` and `site/repository`, with the model and settings in `site`. The controller only translates HTTP, the
+service holds the rules and the repository owns the source.
+
 ```json
 {
   "routes": [
@@ -52,13 +58,10 @@ forms unchanged, so a gateway caller sends the prefixed path and a direct caller
 | --- | --- |
 | `GET /trusted-hosts` | `{"cloud-common": [hosts]}`: the general hosts and the hosts of `common-external-routes.json`. Per-tenant hosts are at `trusted-hosts/{tenantId}`. |
 | `GET /trusted-hosts/{tenantId}` | `{"routes": [hosts]}`: the tenant's hosts, then the general ones. An unknown tenant answers `500`. |
-| `GET /annotated-routes?tenantId=` | `[{"name", "url"}]` for the tenant. `async` is the URL scheme, not `protocol`. `ignoreMissing=true` gives an unknown tenant the general services. No `tenantId` answers `400`, an unknown tenant `404`. |
-| `GET /identity-provider-route?tenantId=` | One entry, `identity-provider`, whose URL is the URL of `public-gateway-service`. Same parameters and errors as `annotated-routes`. |
-| `GET /tenants/current/services` | Services for the tenant in the `Tenant` header, or the general ones without it. The scheme is the first `X-Forwarded-Proto` value. An unknown tenant answers `500` with a plain text body. |
-| `GET /routes` | The route scheme of every tenant that has an `externalId`. |
-| `GET /routes/{tenantId}` | The tenant's scheme: `tenantId` and `sites.default.<service id>: [host]`. `mergeGeneral=false` leaves the general routes out, here and in `GET /routes`. An unknown tenant answers `404`. |
-| `GET /routes/{tenantId}/site` | `default` as plain text when the tenant has the host in the `url` header (a host, with or without scheme and path), `404` otherwise. `400` without the header, `500` for an unknown tenant. |
-| `GET /search?host=` | The schemes of the tenants that have the host among their own routes, ignoring case. `host` may carry a scheme and a path. `400` without a host or with one that cannot be parsed. |
+| `GET /annotated-routes?tenantId=` | `[{"id", "name", "url"}]` for the tenant. `async` is the URL scheme, not `protocol`. `ignoreMissing=true` gives an unknown tenant the general services. No `tenantId` answers `400`, an unknown tenant `404`. |
+| `GET /identity-provider-route?tenantId=` | One entry, `id` `identity-provider`, whose URL is the URL of `public-gateway-service`. Same parameters and errors as `annotated-routes`. |
+| `GET /tenants/current/services` | Services for the tenant in the `Tenant` header, or the general ones without it. The scheme is the first `X-Forwarded-Proto` value. An unknown tenant answers `500` with a plain text body. The Control Panel reads `id` (`service-portal`, `shopping-portal`) and `url` from this list. |
+| `GET /routes/{tenantId}` | The tenant's scheme: `tenantId` and `sites.default.<service id>: [host]`. `mergeGeneral=false` leaves the general routes out. An unknown tenant answers `404`. |
 | `GET /tenants/current/service/name` | The service name of the tenant in the `Tenant` header, as a JSON string: `tenant-` and the tenant's name in lower case, at most 63 characters, as site-management generated it. `400` without the header, `500` for an unknown tenant. Also served as `/api/v4/tenant-manager/manage/tenants/current/service/name`. |
 | `GET /openshift-routes` | Every route in the shape of a cluster route, with the tenant annotation (`GENERAL` for a general route), the name, the host and the path, and no `tls` block. |
 | `GET /public-services` | Always `[]`. |
@@ -72,19 +75,23 @@ Compared with site-management 2.13.1:
 
 - Everything that writes: tenant registration, route create, update and delete, activate and deactivate, validation,
   cache reset and the redirect-URI sync to identity-provider. Under deploy-time tenants the operators own these.
-- `annotated-routes-bulk`: its only caller was the tenant-manager microservice. Any other GET under `/api/v1` answers
-  `404` with `{"error": "This site-management endpoint is not provided"}`; without that, config-server's
+- `annotated-routes-bulk`: its only caller was the tenant-manager microservice.
+- The reads with no caller: `GET /routes` (all schemes), `GET /routes/{tenantId}/site` and `GET /search`. The only
+  references were site-management's own README, integration tests and `policies.conf`; no descriptor, BSS-graph, cloud-admin
+  or tenant-manager caller was found. Like any other path this API does not provide, they answer `404` with
+  `{"error": "This site-management endpoint is not provided"}`.
+- Any other GET under `/api/v1` also answers `404` with that body; without the catch-all, config-server's
   `/:application/:profile/:label` would answer `GET /api/v1/validate` with `200` and an empty environment.
-- Several sites per tenant. There is one, `default`; the `site` parameter is ignored.
+- Several sites per tenant. There is one, `default`.
 - Cluster discovery. `openshift-routes` lists the routes file, and its `namespace`, `name` and `namespaces` parameters
   are ignored. `public-services` has no cluster to read and is empty.
 - Forwarding in a composite satellite. The satellite's `site-management` Service resolves to the baseline's, so a satellite's
   callers receive the baseline's answers, and the satellite keeps no tenant list of its own.
-- Fields that no caller reads are not returned: the `id` and `description` of a service, the `tenants` list and the `tenant`
+- Fields that no caller reads are not returned: the `description` of a service, the `tenants` list and the `tenant`
   key of per-tenant trusted hosts, the tenant name, domain name, namespaces, `active`, `tenantAdmin` and `serviceName` of a
   route scheme, and the service-id annotation and `spec.to` of a cluster route. Cluster routes keep `metadata.name`, because
   the cluster-route shape requires it. The round-trip fields of a route scheme come back only if the write endpoints that
-  tenant-manager posted them to are added (Q-WRITE).
+  tenant-manager posted them to are added (Q-WRITE). The service `id` is returned because the Control Panel reads it.
 - The `null` that site-management answered for an empty services list. Empty lists are `[]`.
 
 ## Access
@@ -135,6 +142,9 @@ on the public gateway. The tenant-manager routes cover the same alias path on th
 
 The chart mounts the `tenants` ConfigMap at `/etc/tenants`, so `routes.json` is a second key of
 that ConfigMap and needs no mount change.
+
+The chart also renders the `tenant-manager-configs` ConfigMap and mounts it at `/etc/tenant-manager-configs`, holding the
+common hosts under `common-external-routes.json`. Both volumes are optional: without them every list is empty.
 
 With the flag on, every GET under `/api/v1/` is answered by this API: by an endpoint above, or with `404`. The routes are
 registered before the config-server routes, so a config-server application named `api` with profile `v1` is unreachable.

@@ -14,11 +14,15 @@ a PostgreSQL scheme per tenant. Under deploy-time tenants an operator writes bot
 
 ## Decisions
 
-### D1. One new package, one new file
+### D1. One new package tree, three layers
 
-`site` holds the routes model and loader (`routes.go`), the two settings (`config.go`) and the handlers
-(`controller.go`). The only new data is `routes.json`; tenants come from the existing `tenant.Store` through its
-`Tenants` interface, so tenant identity has one source.
+`site` holds the routes model (`model.go`) and the settings (`config.go`). The layers are separate packages:
+`site/controller` is HTTP translation only, `site/service` holds the site-management rules and returns a `service.Error`,
+and `site/repository` owns the data source. The controller holds only the service and imports no route model; it translates
+path, query and header values and writes the result. The repository implements the service's `RouteRepository`, so routes
+can come from the tenant-manager store once that store holds them; today it has only the tenants store, so the repository
+reads `routes.json`. The only new data is `routes.json`; tenants come from the existing `tenant.Store` through the
+service's `Tenants` interface, so tenant identity has one source. `lib/runner.go` wires the three layers explicitly.
 
 ### D2. Read the routes file on every request
 
@@ -70,7 +74,7 @@ without a control plane.
 
 ### D10.1. The tenant store is the tenant source
 
-The site-management API reads tenants through the methods `List` and `ByExternalID` of the tenant store, through the small
+The site-management API reads tenants through the `ByExternalID` method of the tenant store, through the small
 `Tenants` interface it declares. The store reads the tenants file at its fixed path. The earlier settings for that path and
 the reload interval are gone, and nothing in this change configures them.
 
@@ -88,12 +92,24 @@ from site-management. The decision depends on the API staying read-only; a write
 a security review disagrees, the public gateway route can be limited to the paths that were `permitAll` without code
 changes.
 
-### D11. The route-scheme reads that are documented
+### D11. The route-scheme and service-name reads
 
-`routes`, `routes/{tenantId}`, `routes/{tenantId}/site` and `search` are the read half of site-management's documented
-public API and are exercised by its integration tests. They are derived from the same routes as the services lists, so they
-add no data. `tenants/current/service/name` and its tenant-manager alias were answered as owned by the site-management
-replacement; the name is derived (`tenant-` and the lower-case tenant name, at most 63 characters, as it was generated).
+`routes/{tenantId}` is the read half of site-management's documented public API and is derived from the same routes as the
+services lists, so it adds no data. It is kept because the tenant-manager read API's activation path (`getAddresses`) would
+call it once that path is ported. `tenants/current/service/name` and its tenant-manager alias are kept; the name is derived
+(`tenant-` and the lower-case tenant name, at most 63 characters, as it was generated).
+
+The other three reads were dropped: `routes` (all schemes), `routes/{tenantId}/site` and `search`. No descriptor,
+BSS-graph, cloud-admin or tenant-manager caller uses them; the only references were site-management's own README,
+integration tests and `policies.conf`. They now answer the same `404` not-provided body as any other path this API does not
+serve.
+
+### D12. The service id is part of the answer
+
+The v2.13.1 service entry carried `id`, `name`, `url` and `description`. The first implementation dropped `id` and
+`description` because no descriptor caller read them. Cloud-admin's Control Panel (`tenant-self-service-frontend`
+`cp-header`) matches `id` against `service-portal` and `shopping-portal` to render the portal menu links, so `id` is now
+returned by every services list. `description` stays out; no reader was found (2026-12-04).
 
 ## Risks / Trade-offs
 
@@ -106,7 +122,7 @@ replacement; the name is derived (`tenant-` and the lower-case tenant name, at m
 - [Everything is reachable without a token, also through the public gateway.] -> Accepted (D10); read-only.
 - [Every GET under `/api/v1/` answers from this API, ahead of a config-server application `api` with profile `v1`.] ->
   Accepted; the routes exist only with the flag on. A catch-all answers `404` for the endpoints not provided, because the
-  config-server route `/:application/:profile/:label` would otherwise answer `GET /api/v1/routes` with `200` and an empty
+  config-server route `/:application/:profile/:label` would otherwise answer `GET /api/v1/validate` with `200` and an empty
   environment.
 - [A satellite's `identity-provider-route` is no longer forwarded to a baseline.] -> Each cell's ConfigMap carries its
   own public gateway route.

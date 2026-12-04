@@ -21,6 +21,9 @@ import (
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/repository"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/service"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 )
 
@@ -153,9 +156,11 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 }
 
 // registerSiteEndpoints adds the read-only site-management API. It reads tenants from the same store as the tenant
-// endpoints and routes from the routes file, which is optional like the tenants file.
-func registerSiteEndpoints(app *fiber.App, tenants site.Tenants) {
-	site.NewController(site.FilePath(), site.CommonFilePath(), site.Protocol(), tenants).Register(app)
+// endpoints and routes through the file-backed repository, which is optional like the tenants file.
+func registerSiteEndpoints(app *fiber.App, tenants service.Tenants) {
+	routesRepository := repository.New(site.FilePath(), site.CommonFilePath())
+	siteService := service.New(routesRepository, tenants, site.Protocol())
+	controller.New(siteService).Register(app)
 }
 
 func registerShutdownHooks() {

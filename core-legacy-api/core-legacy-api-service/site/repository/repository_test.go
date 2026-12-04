@@ -1,0 +1,93 @@
+package repository
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const sampleRoutes = `{
+	"routes": [
+		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"},
+		{"id": "domain-resolver-frontend", "host": "drf.example.com"},
+		{"id": "public-gateway-service", "name": "Probe Gateway", "host": "probe-pgw.example.com",
+		 "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
+		{"id": "ui", "host": "probe-ui.example.com", "path": "/ui", "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
+		{"id": "other", "host": "other.example.com", "tenant": "99999999-9999-4999-8999-999999999999"}
+	]
+}`
+
+func writeFile(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
+}
+
+func TestLoadAbsentFileIsEmpty(t *testing.T) {
+	routes, err := load(filepath.Join(t.TempDir(), "missing.json"))
+
+	require.NoError(t, err)
+	assert.Empty(t, routes.Routes)
+}
+
+func TestLoadMalformedFileFails(t *testing.T) {
+	_, err := load(writeFile(t, "routes.json", `{"routes": [`))
+
+	assert.Error(t, err)
+}
+
+func TestLoadDropsRoutesThatCannotBeServed(t *testing.T) {
+	routes, err := load(writeFile(t, "routes.json", `{"routes": [
+		{"id": "kept", "host": "kept.example.com"},
+		{"id": "no-host"},
+		{"host": "no-id.example.com"}
+	]}`))
+
+	require.NoError(t, err)
+	require.Len(t, routes.Routes, 1)
+	assert.Equal(t, "kept", routes.Routes[0].ID)
+}
+
+func TestLoadNameDefaultsToID(t *testing.T) {
+	routes, err := load(writeFile(t, "routes.json", sampleRoutes))
+
+	require.NoError(t, err)
+	assert.Equal(t, "domain-resolver-frontend", routes.Routes[1].Name)
+	assert.Equal(t, "Public Gateway", routes.Routes[0].Name)
+}
+
+func TestRepositoryLoadCombinesRoutesAndCommonHosts(t *testing.T) {
+	routes, err := New(
+		writeFile(t, "routes.json", sampleRoutes),
+		writeFile(t, "common-external-routes.json", `["ui.example.com"]`),
+	).Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, "pgw.example.com", routes.Routes[0].Host)
+	assert.Equal(t, []string{"ui.example.com"}, routes.Common)
+}
+
+func TestLoadCommonReadsTheHostList(t *testing.T) {
+	common, err := loadCommon(writeFile(t, "common-external-routes.json",
+		`["ui.example.com", "", "login.example.com"]`))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ui.example.com", "login.example.com"}, common)
+}
+
+func TestLoadCommonAbsentFileIsEmpty(t *testing.T) {
+	common, err := loadCommon(filepath.Join(t.TempDir(), "absent.json"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, common)
+}
+
+func TestLoadCommonMalformedFileFails(t *testing.T) {
+	_, err := loadCommon(writeFile(t, "common-external-routes.json", `{"not": "a list"}`))
+
+	assert.Error(t, err)
+}

@@ -1,4 +1,4 @@
-package site
+package controller
 
 import (
 	"io"
@@ -10,7 +10,8 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/repository"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/service"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,18 @@ import (
 
 const (
 	defaultTenant = "38dd47ab-487f-4521-b74f-795fc41d5de0"
+	probeTenant   = "1eb04a1e-80da-413a-af2d-628960becca7"
+
+	sampleRoutes = `{
+		"routes": [
+			{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"},
+			{"id": "domain-resolver-frontend", "host": "drf.example.com"},
+			{"id": "public-gateway-service", "name": "Probe Gateway", "host": "probe-pgw.example.com",
+			 "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
+			{"id": "ui", "host": "probe-ui.example.com", "path": "/ui", "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
+			{"id": "other", "host": "other.example.com", "tenant": "99999999-9999-4999-8999-999999999999"}
+		]
+	}`
 )
 
 // sampleTenantList is what the tests answer for: the default tenant, a probe tenant with a domain and a namespace, and a
@@ -31,8 +44,6 @@ var sampleTenantList = []tenant.Tenant{
 // fakeTenants is a fixed tenant list for the tests, so they do not need a tenants file.
 type fakeTenants []tenant.Tenant
 
-func (f fakeTenants) List() []tenant.Tenant { return f }
-
 func (f fakeTenants) ByExternalID(id string) (tenant.Tenant, bool) {
 	for _, t := range f {
 		if t.ExternalID != "" && strings.EqualFold(t.ExternalID, id) {
@@ -40,6 +51,13 @@ func (f fakeTenants) ByExternalID(id string) (tenant.Tenant, bool) {
 		}
 	}
 	return tenant.Tenant{}, false
+}
+
+func writeRoutes(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "routes.json")
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
 }
 
 func newTestApp(t *testing.T, routes string) *fiber.App {
@@ -54,7 +72,8 @@ func newTestAppWithCommon(t *testing.T, routes, common string) *fiber.App {
 	commonPath := filepath.Join(t.TempDir(), "common-external-routes.json")
 	require.NoError(t, os.WriteFile(commonPath, []byte(common), 0o600))
 	app := fiber.New()
-	NewController(writeRoutes(t, routes), commonPath, "https", fakeTenants(sampleTenantList)).Register(app)
+	routesRepository := repository.New(writeRoutes(t, routes), commonPath)
+	New(service.New(routesRepository, fakeTenants(sampleTenantList), "https")).Register(app)
 	return app
 }
 
@@ -115,9 +134,9 @@ func TestAnnotatedRoutes(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.JSONEq(t, `[
-		{"name": "Probe Gateway", "url": "https://probe-pgw.example.com/"},
-		{"name": "domain-resolver-frontend", "url": "https://drf.example.com/"},
-		{"name": "ui", "url": "https://probe-ui.example.com/ui/"}
+		{"id": "public-gateway-service", "name": "Probe Gateway", "url": "https://probe-pgw.example.com/"},
+		{"id": "domain-resolver-frontend", "name": "domain-resolver-frontend", "url": "https://drf.example.com/"},
+		{"id": "ui", "name": "ui", "url": "https://probe-ui.example.com/ui/"}
 	]`, body)
 }
 
@@ -150,8 +169,8 @@ func TestAnnotatedRoutesIgnoreMissingServesGeneralRoutes(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.JSONEq(t, `[
-		{"name": "Public Gateway", "url": "https://pgw.example.com/"},
-		{"name": "domain-resolver-frontend", "url": "https://drf.example.com/"}
+		{"id": "public-gateway-service", "name": "Public Gateway", "url": "https://pgw.example.com/"},
+		{"id": "domain-resolver-frontend", "name": "domain-resolver-frontend", "url": "https://drf.example.com/"}
 	]`, body)
 }
 
@@ -169,7 +188,7 @@ func TestIdentityProviderRouteIsThePublicGateway(t *testing.T) {
 	resp, body := doGet(t, app, basePath+"/identity-provider-route?tenantId="+probeTenant)
 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.JSONEq(t, `[{"name": "Identity Provider", "url": "https://probe-pgw.example.com/"}]`, body)
+	assert.JSONEq(t, `[{"id": "identity-provider", "name": "Identity Provider", "url": "https://probe-pgw.example.com/"}]`, body)
 }
 
 func TestIdentityProviderRouteWithoutPublicGatewayHasEmptyURL(t *testing.T) {
@@ -177,7 +196,7 @@ func TestIdentityProviderRouteWithoutPublicGatewayHasEmptyURL(t *testing.T) {
 
 	_, body := doGet(t, app, basePath+"/identity-provider-route?tenantId="+defaultTenant)
 
-	assert.JSONEq(t, `[{"name": "Identity Provider", "url": ""}]`, body)
+	assert.JSONEq(t, `[{"id": "identity-provider", "name": "Identity Provider", "url": ""}]`, body)
 }
 
 func TestIdentityProviderRouteRequiresTenant(t *testing.T) {
@@ -194,6 +213,8 @@ func TestCurrentServices(t *testing.T) {
 	resp, body := doGet(t, app, basePath+"/tenants/current/services", "Tenant", probeTenant, "X-Forwarded-Proto", "HTTP, https")
 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, body, `"id":"public-gateway-service"`)
+	assert.Contains(t, body, `"id":"ui"`)
 	assert.Contains(t, body, `"url":"http://probe-pgw.example.com/"`)
 	assert.Contains(t, body, `"url":"http://probe-ui.example.com/ui/"`)
 }
@@ -205,6 +226,20 @@ func TestCurrentServicesWithoutTenantAreGeneral(t *testing.T) {
 
 	assert.Contains(t, body, `"url":"https://pgw.example.com/"`)
 	assert.NotContains(t, body, "probe")
+}
+
+// The Control Panel header menu matches the service id against service-portal and shopping-portal to render its links, so
+// the id must be part of the current-services answer.
+func TestCurrentServicesCarriesThePortalServiceIDs(t *testing.T) {
+	app := newTestApp(t, `{"routes": [
+		{"id": "service-portal", "host": "service-portal.example.com"},
+		{"id": "shopping-portal", "host": "shopping-portal.example.com"}
+	]}`)
+
+	_, body := doGet(t, app, basePath+"/tenants/current/services")
+
+	assert.Contains(t, body, `"id":"service-portal"`)
+	assert.Contains(t, body, `"id":"shopping-portal"`)
 }
 
 func TestCurrentServicesUnknownTenantIs500PlainText(t *testing.T) {
@@ -248,6 +283,15 @@ func TestTenantRoutesUnknownTenantIs404(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	assert.JSONEq(t, `{"error": "Tenant 99999999-9999-4999-8999-999999999999 is not present in database"}`, body)
+}
+
+func TestTenantRoutesWithoutMergingGeneralRoutes(t *testing.T) {
+	app := newTestApp(t, sampleRoutes)
+
+	_, body := doGet(t, app, basePath+"/routes/"+probeTenant+"?mergeGeneral=false")
+
+	assert.NotContains(t, body, "drf.example.com")
+	assert.Contains(t, body, "probe-ui.example.com")
 }
 
 func TestOpenshiftRoutes(t *testing.T) {
@@ -300,7 +344,8 @@ func TestMalformedRoutesFileIs500(t *testing.T) {
 func TestRoutesFileChangeIsServedWithoutRestart(t *testing.T) {
 	routesPath := writeRoutes(t, `{}`)
 	app := fiber.New()
-	NewController(routesPath, filepath.Join(t.TempDir(), "absent.json"), "https", fakeTenants(nil)).Register(app)
+	routesRepository := repository.New(routesPath, filepath.Join(t.TempDir(), "absent.json"))
+	New(service.New(routesRepository, fakeTenants(nil), "https")).Register(app)
 
 	_, before := doGet(t, app, basePath+"/openshift-routes")
 	require.NoError(t, os.WriteFile(routesPath, []byte(`{"routes": [{"id": "ui", "host": "ui.example.com"}]}`), 0o600))
@@ -316,114 +361,21 @@ func TestEndpointsNotProvidedAreNotFound(t *testing.T) {
 	app := newTestApp(t, sampleRoutes)
 	app.Get("/:application/:profile/:label", func(c fiber.Ctx) error { return c.SendString("config-server") })
 
-	for _, path := range []string{"/validate", "/sync", "/reset-caches", "/annotated-routes-bulk", "/activate/create-os-tenant-alias-routes/perform/x"} {
+	for _, path := range []string{
+		"/validate",
+		"/sync",
+		"/reset-caches",
+		"/annotated-routes-bulk",
+		"/activate/create-os-tenant-alias-routes/perform/x",
+		"/routes",
+		"/routes/" + probeTenant + "/site",
+		"/search",
+	} {
 		resp, body := doGet(t, app, basePath+path)
 
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode, path)
 		assert.JSONEq(t, `{"error": "This site-management endpoint is not provided"}`, body, path)
 	}
-}
-
-func TestRoutesOfAllTenants(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	resp, body := doGet(t, app, basePath+"/routes")
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.JSONEq(t, `[
-		{"tenantId": "38dd47ab-487f-4521-b74f-795fc41d5de0",
-		 "sites": {"default": {"public-gateway-service": ["pgw.example.com"], "domain-resolver-frontend": ["drf.example.com"]}}},
-		{"tenantId": "1eb04a1e-80da-413a-af2d-628960becca7",
-		 "sites": {"default": {"public-gateway-service": ["probe-pgw.example.com"],
-			"domain-resolver-frontend": ["drf.example.com"], "ui": ["probe-ui.example.com"]}}}
-	]`, body)
-}
-
-func TestRoutesWithoutMergingGeneralRoutes(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	_, all := doGet(t, app, basePath+"/routes?mergeGeneral=false")
-	_, one := doGet(t, app, basePath+"/routes/"+probeTenant+"?mergeGeneral=false")
-
-	assert.Contains(t, all, `"sites":{"default":{}}`)
-	assert.NotContains(t, one, "drf.example.com")
-	assert.Contains(t, one, "probe-ui.example.com")
-}
-
-func TestRoutesWithoutTenantsIsEmptyList(t *testing.T) {
-	app := fiber.New()
-	NewController(writeRoutes(t, sampleRoutes), filepath.Join(t.TempDir(), "absent.json"), "https", fakeTenants(nil)).Register(app)
-
-	_, body := doGet(t, app, basePath+"/routes")
-
-	assert.Equal(t, `[]`, body)
-}
-
-func TestSearchFindsTheTenantOfAHost(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	for _, host := range []string{"probe-ui.example.com", "PROBE-UI.example.com", "https%3A%2F%2Fprobe-ui.example.com%2Fui%2F"} {
-		resp, body := doGet(t, app, basePath+"/search?host="+host)
-
-		assert.Equal(t, http.StatusOK, resp.StatusCode, host)
-		assert.Contains(t, body, `"tenantId":"1eb04a1e-80da-413a-af2d-628960becca7"`, host)
-		assert.Equal(t, 1, strings.Count(body, `"tenantId"`), host)
-		assert.NotContains(t, body, "drf.example.com", "the general routes are not part of a searched scheme")
-	}
-}
-
-func TestSearchDoesNotSearchGeneralRoutes(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	_, body := doGet(t, app, basePath+"/search?host=pgw.example.com")
-
-	assert.Equal(t, `[]`, body)
-}
-
-func TestSearchErrors(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	for target, message := range map[string]string{
-		"/search":            "No host specified",
-		"/search?host=":      "No host specified",
-		"/search?host=%25zz": "Host format is not valid",
-	} {
-		resp, body := doGet(t, app, basePath+target)
-
-		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, target)
-		assert.JSONEq(t, `{"error": "`+message+`"}`, body, target)
-	}
-}
-
-func TestSite(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	for _, host := range []string{"probe-ui.example.com", "drf.example.com", "https://Probe-UI.example.com/ui/"} {
-		resp, body := doGet(t, app, basePath+"/routes/"+probeTenant+"/site", "url", host)
-
-		assert.Equal(t, http.StatusOK, resp.StatusCode, host)
-		assert.Contains(t, resp.Header.Get(fiber.HeaderContentType), fiber.MIMETextPlain, host)
-		assert.Equal(t, "default", body, host)
-	}
-}
-
-func TestSiteErrors(t *testing.T) {
-	app := newTestApp(t, sampleRoutes)
-
-	resp, body := doGet(t, app, basePath+"/routes/"+probeTenant+"/site")
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	assert.JSONEq(t, `{"error": "URL is not specified"}`, body)
-
-	resp, body = doGet(t, app, basePath+"/routes/"+probeTenant+"/site", "url", "other.example.com")
-	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
-	assert.JSONEq(t, `{"error": "Site not found"}`, body)
-
-	resp, _ = doGet(t, app, basePath+"/routes/"+probeTenant+"/site?mergeGeneral=false", "url", "drf.example.com")
-	assert.Equal(t, http.StatusNotFound, resp.StatusCode, "a general host is not on the tenant's own site")
-
-	resp, body = doGet(t, app, basePath+"/routes/99999999-9999-4999-8999-999999999999/site", "url", "drf.example.com")
-	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
-	assert.JSONEq(t, `{"error": "Tenant 99999999-9999-4999-8999-999999999999 is not present in database"}`, body)
 }
 
 func TestServiceName(t *testing.T) {
@@ -445,11 +397,6 @@ func TestServiceNameErrors(t *testing.T) {
 	resp, body = doGet(t, app, basePath+"/tenants/current/service/name", "Tenant", "99999999-9999-4999-8999-999999999999")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.JSONEq(t, `{"error": "Tenant 99999999-9999-4999-8999-999999999999 is not present in database"}`, body)
-}
-
-func TestServiceNameIsLowerCaseAndAtMost63Characters(t *testing.T) {
-	assert.Equal(t, "tenant-probe", serviceName(tenant.Tenant{Name: "Probe"}))
-	assert.Len(t, serviceName(tenant.Tenant{Name: strings.Repeat("A", 70)}), 63)
 }
 
 // The gateways send /api/v1/site-management/... to the service unchanged, so the prefixed paths are served too.
@@ -490,12 +437,4 @@ func TestMalformedCommonFileIs500(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Contains(t, body, `"error"`)
-}
-
-func TestCommonFilePathDefaultsToTheTenantManagerConfigsMount(t *testing.T) {
-	configloader.Init()
-	defer configloader.Init()
-
-	assert.Equal(t, DefaultCommonFilePath, CommonFilePath())
-	assert.Equal(t, "/etc/tenant-manager-configs/common-external-routes.json", CommonFilePath())
 }

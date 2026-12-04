@@ -95,7 +95,7 @@ tenant's own hosts followed by the general route hosts, without the common hosts
 ### Requirement: Services of a tenant
 
 `GET /api/v1/annotated-routes?tenantId=` SHALL answer `200` with the tenant's services as
-`{name, url}`, where `url` is `scheme://host/path/` and the scheme is the `async` query parameter,
+`{id, name, url}`, where `url` is `scheme://host/path/` and the scheme is the `async` query parameter,
 else the configured default. A list with no services SHALL be `[]`.
 
 #### Scenario: Scheme from async
@@ -132,8 +132,8 @@ services are returned.
 ### Requirement: Identity-provider route
 
 `GET /api/v1/identity-provider-route` SHALL take the parameters and answer the errors of
-`annotated-routes`, and on success answer `200` with one entry whose `name` is `Identity Provider` and whose `url` is the URL of the service
-`public-gateway-service`, or empty when the tenant has none.
+`annotated-routes`, and on success answer `200` with one entry whose `id` is `identity-provider`, `name` is
+`Identity Provider` and `url` is the URL of the service `public-gateway-service`, or empty when the tenant has none.
 
 #### Scenario: Public gateway present
 
@@ -148,8 +148,14 @@ services are returned.
 ### Requirement: Services of the current tenant
 
 `GET /api/v1/tenants/current/services` SHALL serve the tenant named by the `Tenant` header, or the
-general services without it, with the scheme of the first `X-Forwarded-Proto` value, else the configured default. An
-unknown tenant SHALL answer `500` with the message as plain text.
+general services without it, with the scheme of the first `X-Forwarded-Proto` value, else the configured default. Each
+entry SHALL carry the service `id` as well as `name` and `url`; the Control Panel matches `id` against `service-portal`
+and `shopping-portal`. An unknown tenant SHALL answer `500` with the message as plain text.
+
+#### Scenario: Service id is returned
+
+- **WHEN** the tenant sees a route whose `id` is `service-portal`
+- **THEN** the entry's `id` is `service-portal`
 
 #### Scenario: Forwarded scheme
 
@@ -186,59 +192,10 @@ SHALL answer `404` with `{"error": "Tenant <id> is not present in database"}`.
 - **WHEN** the tenant is unknown
 - **THEN** the status is `404`
 
-### Requirement: Route schemes of all tenants
+#### Scenario: General routes left out
 
-`GET /api/v1/routes` SHALL answer `200` with the route scheme of every tenant that has an `externalId`, in the shape of
-`routes/{tenantId}`. The general routes SHALL be merged into each scheme unless `mergeGeneral` is `false`, and the same
-parameter SHALL apply to `routes/{tenantId}`. The answer SHALL be `[]` when there are no tenants.
-
-#### Scenario: Merged and unmerged
-
-- **WHEN** a client calls `GET /api/v1/routes` and then `GET /api/v1/routes?mergeGeneral=false`
-- **THEN** the first lists the general services in every scheme and the second lists only each tenant's own
-
-#### Scenario: Tenant without an externalId
-
-- **WHEN** a tenant has no `externalId`
-- **THEN** it is not in the list
-
-### Requirement: Search by host
-
-`GET /api/v1/search?host=` SHALL answer `200` with the route scheme of every tenant that has the host among its own routes,
-comparing hosts ignoring case and reading the parameter as a host that may carry a scheme and a path, and `[]` when
-none does. A missing or empty `host` SHALL answer `400` with `{"error": "No host specified"}`, and a value that cannot be
-parsed SHALL answer `400` with `{"error": "Host format is not valid"}`.
-
-#### Scenario: Host with and without a scheme
-
-- **WHEN** the host is `probe-ui.example.com` or `https://PROBE-UI.example.com/ui/`
-- **THEN** the same one tenant is returned
-
-#### Scenario: General route host
-
-- **WHEN** the host belongs to a general route only
-- **THEN** the answer is `[]`
-
-#### Scenario: No host
-
-- **WHEN** `host` is absent or empty
-- **THEN** the status is `400` with `No host specified`
-
-### Requirement: Site of a URL
-
-`GET /api/v1/routes/{tenantId}/site` SHALL answer `200` with the text `default` when the tenant sees the host in the `url`
-header, and `404` with `{"error": "Site not found"}` when it does not. A missing header SHALL answer `400` with
-`{"error": "URL is not specified"}` and an unknown tenant `500`.
-
-#### Scenario: Host on the tenant's site
-
-- **WHEN** the `url` header is a host of the tenant's own or a general route
-- **THEN** the body is `default`, as plain text
-
-#### Scenario: Host not on the site
-
-- **WHEN** the host is not among the tenant's routes, or is general and `mergeGeneral` is `false`
-- **THEN** the status is `404`
+- **WHEN** the request carries `mergeGeneral=false`
+- **THEN** `sites.default` holds only the tenant's own routes
 
 ### Requirement: Service name of the current tenant
 
@@ -278,6 +235,11 @@ With the flag true, a GET under `/api/v1` that is not one of the endpoints above
 #### Scenario: Longer path
 
 - **WHEN** a client calls `GET /api/v1/activate/create-os-tenant-alias-routes/perform/{tenantId}`
+- **THEN** the status is `404` with the error body
+
+#### Scenario: Removed read endpoints
+
+- **WHEN** a client calls `GET /api/v1/routes`, `GET /api/v1/routes/{tenantId}/site` or `GET /api/v1/search?host=x`
 - **THEN** the status is `404` with the error body
 
 ### Requirement: Lists kept for status-only callers

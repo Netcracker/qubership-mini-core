@@ -88,6 +88,8 @@ definitions:
     type: object
   site.Service:
     properties:
+      id:
+        type: string
       name:
         type: string
       url:
@@ -777,33 +779,11 @@ paths:
       summary: Get the public services
       tags:
       - Site Management
-  /api/v1/routes:
-    get:
-      description: |-
-        Returns the route scheme of every tenant that has an externalId. The general routes are merged in unless
-        mergeGeneral is false.
-      parameters:
-      - description: Merge the general routes into each scheme, default true
-        in: query
-        name: mergeGeneral
-        type: boolean
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/site.Scheme'
-            type: array
-      summary: Get the route schemes of all tenants
-      tags:
-      - Site Management
   /api/v1/routes/{tenantId}:
     get:
       description: |-
         Returns the tenant with its hosts per service, without a scheme, under the default site. The general routes
-        are merged in unless mergeGeneral is false. The site parameter is accepted and ignored: there is one site.
+        are merged in unless mergeGeneral is false.
       parameters:
       - description: Tenant externalId
         in: path
@@ -828,83 +808,6 @@ paths:
               type: string
             type: object
       summary: Get the route scheme of one tenant
-      tags:
-      - Site Management
-  /api/v1/routes/{tenantId}/site:
-    get:
-      description: |-
-        Answers the name of the site on which the tenant has the host in the url header, as plain text. There is
-        one site, so the answer is "default" or 404. The header may carry a scheme and a path.
-      parameters:
-      - description: Tenant externalId
-        in: path
-        name: tenantId
-        required: true
-        type: string
-      - description: Host to look for
-        in: header
-        name: url
-        required: true
-        type: string
-      - description: Look in the general routes too, default true
-        in: query
-        name: mergeGeneral
-        type: boolean
-      produces:
-      - text/plain
-      responses:
-        "200":
-          description: default
-          schema:
-            type: string
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Get the site of a URL
-      tags:
-      - Site Management
-  /api/v1/search:
-    get:
-      description: |-
-        Returns the route scheme of every tenant that has the host among its own routes, ignoring case. The host may
-        carry a scheme and a path. The general routes are not searched.
-      parameters:
-      - description: Host to look for
-        in: query
-        name: host
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/site.Scheme'
-            type: array
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Find the tenants that have a host
       tags:
       - Site Management
   /api/v1/tenants/current/service/name:
@@ -945,7 +848,7 @@ paths:
       description: |-
         The tenant is the externalId in the Tenant header; without it the general services are returned. The
         scheme is the first X-Forwarded-Proto value, else the default. An unknown tenant answers 500 with a plain
-        text body.
+        text body. Each entry carries the service id, which the Control Panel matches against a portal name.
       parameters:
       - description: Tenant externalId
         in: header
