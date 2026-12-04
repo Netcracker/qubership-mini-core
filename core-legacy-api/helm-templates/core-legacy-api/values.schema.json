@@ -7,7 +7,7 @@
     "DEPLOYMENT_SESSION_ID"
   ],
   "description": "The JSON schema for core-legacy-api.",
-  "default": { },
+  "default": {},
   "examples": [
     {
       "PAAS_PLATFORM": "KUBERNETES",
@@ -398,7 +398,12 @@
       "type": "string",
       "title": "The CONSUL_AUTH_MODE schema",
       "description": "For testing only. How the service gets its Consul ACL tokens: legacy, hybrid, or k8s. Empty means the value of M2M_AUTH_MODE",
-      "enum": ["", "legacy", "hybrid", "k8s"],
+      "enum": [
+        "",
+        "legacy",
+        "hybrid",
+        "k8s"
+      ],
       "envSpecific": true
     },
     "CONSUL_AUTH_METHOD": {
@@ -461,22 +466,23 @@
     "SERVICE_MESH_TYPE": {
       "$id": "#/properties/SERVICE_MESH_TYPE",
       "type": "string",
-      "title": "The SERVICE_MESH_TYPE schema",
-      "description": "Service mesh type. Use `Core` for Cloud Core Mesh or `Istio` for Istio Ambient Mesh.",
       "enum": [
-        "Istio",
-        "Core"
+        "Core",
+        "Istio"
       ],
+      "description": "Service mesh. Gateway routes of the tenant-manager and site-management APIs are HTTPRoute resources for Istio only",
       "default": "Core",
-      "internal": true
+      "internal": true,
+      "title": "The SERVICE_MESH_TYPE schema"
     },
     "DECLARATIVE_TENANT_ENABLED": {
       "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
-      "type": "boolean",
-      "title": "The DECLARATIVE_TENANT_ENABLED schema",
-      "description": "Declarative tenant mode. True makes this service the tenant-manager API and publishes its Service and routes; false leaves them to the original tenant-manager and site-management services. A plain boolean, not a string, because the chart templates branch on it.",
-      "default": false,
-      "envSpecific": true
+      "$ref": "#/definitions/booleanOrString",
+      "description": "Tenants are declared at deploy time: core-legacy-api serves the tenant-manager and site-management read APIs, with their Services and gateway routes, and the two microservices are not installed",
+      "examples": [
+        false
+      ],
+      "title": "The DECLARATIVE_TENANT_ENABLED schema"
     },
     "HPA_ENABLED": {
       "$id": "#/properties/HPA_ENABLED",
@@ -659,7 +665,9 @@
       "$id": "#/properties/PROBE_STARTUP_INITIAL_DELAY_SECONDS",
       "description": "Number of seconds after the container has started before startup probes are initiated",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_INITIAL_DELAY_SECONDS scheme",
       "type": "integer"
@@ -668,7 +676,9 @@
       "$id": "#/properties/PROBE_STARTUP_TIMEOUT_SECONDS",
       "description": "Number of seconds after which the probe times out",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_TIMEOUT_SECONDS scheme",
       "type": "integer"
@@ -677,7 +687,9 @@
       "$id": "#/properties/PROBE_STARTUP_PERIOD_SECONDS",
       "description": "How often to perform the probe",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_PERIOD_SECONDS scheme",
       "type": "integer"
@@ -686,7 +698,9 @@
       "$id": "#/properties/PROBE_STARTUP_FAILURE_THRESHOLD",
       "description": "Number of consecutive failures for the probe to be considered failed.",
       "envSpecific": true,
-      "examples": [10],
+      "examples": [
+        10
+      ],
       "internal": true,
       "title": "The PROBE_STARTUP_FAILURE_THRESHOLD scheme",
       "type": "integer"
@@ -695,7 +709,9 @@
       "$id": "#/properties/PROBE_LIVENESS_INITIAL_DELAY_SECONDS",
       "description": "Number of seconds after the container has started before liveness probes are initiated",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_INITIAL_DELAY_SECONDS scheme",
       "type": "integer"
@@ -704,7 +720,9 @@
       "$id": "#/properties/PROBE_LIVENESS_TIMEOUT_SECONDS",
       "description": "Number of seconds after which the probe times out",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_TIMEOUT_SECONDS scheme",
       "type": "integer"
@@ -713,7 +731,9 @@
       "$id": "#/properties/PROBE_LIVENESS_PERIOD_SECONDS",
       "description": "How often to perform the probe",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_PERIOD_SECONDS scheme",
       "type": "integer"
@@ -722,7 +742,9 @@
       "$id": "#/properties/PROBE_LIVENESS_FAILURE_THRESHOLD",
       "description": "Number of consecutive failures for the probe to be considered failed.",
       "envSpecific": true,
-      "examples": [10],
+      "examples": [
+        10
+      ],
       "internal": true,
       "title": "The PROBE_LIVENESS_FAILURE_THRESHOLD scheme",
       "type": "integer"
@@ -731,7 +753,9 @@
       "$id": "#/properties/PROBE_READINESS_INITIAL_DELAY_SECONDS",
       "description": "Number of seconds after the container has started before readiness probes are initiated",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_INITIAL_DELAY_SECONDS scheme",
       "type": "integer"
@@ -740,7 +764,9 @@
       "$id": "#/properties/PROBE_READINESS_TIMEOUT_SECONDS",
       "description": "Number of seconds after which the probe times out",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_TIMEOUT_SECONDS scheme",
       "type": "integer"
@@ -749,7 +775,9 @@
       "$id": "#/properties/PROBE_READINESS_PERIOD_SECONDS",
       "description": "How often to perform the probe",
       "envSpecific": true,
-      "examples": [30],
+      "examples": [
+        30
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_PERIOD_SECONDS scheme",
       "type": "integer"
@@ -758,7 +786,9 @@
       "$id": "#/properties/PROBE_READINESS_FAILURE_THRESHOLD",
       "description": "Number of consecutive failures for the probe to be considered failed.",
       "envSpecific": true,
-      "examples": [10],
+      "examples": [
+        10
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_FAILURE_THRESHOLD scheme",
       "type": "integer"
@@ -767,7 +797,9 @@
       "$id": "#/properties/PROBE_READINESS_SUCCESS_THRESHOLD",
       "description": "Minimum consecutive successes for the probe to be considered successful after having failed",
       "envSpecific": true,
-      "examples": [1],
+      "examples": [
+        1
+      ],
       "internal": true,
       "title": "The PROBE_READINESS_SUCCESS_THRESHOLD scheme",
       "type": "integer"
@@ -777,7 +809,11 @@
       "type": "string",
       "title": "The M2M_AUTH_MODE schema",
       "description": "Machine-to-machine authentication mode: legacy, hybrid, or k8s",
-      "enum": ["legacy", "hybrid", "k8s"],
+      "enum": [
+        "legacy",
+        "hybrid",
+        "k8s"
+      ],
       "internal": true,
       "default": "legacy"
     }

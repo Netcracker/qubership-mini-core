@@ -79,6 +79,10 @@ spec:
           configMap:
             name: tenants
             optional: true
+        - name: tenant-manager-configs
+          configMap:
+            name: tenant-manager-configs
+            optional: true
         - name: pod-secrets
           projected:
             sources:
@@ -120,6 +124,9 @@ spec:
               readOnly: true
             - name: tenants
               mountPath: /etc/tenants
+              readOnly: true
+            - name: tenant-manager-configs
+              mountPath: /etc/tenant-manager-configs
               readOnly: true
           args:
             - /app/core-legacy-api

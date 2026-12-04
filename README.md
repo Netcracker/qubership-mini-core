@@ -26,6 +26,7 @@ Properties that are already stored keep their values. See
 | [Array keys](core-legacy-api/docs/04-array-keys.md) | Keys such as `list[0]` in the JSON and YAML formats |
 | [Request and response samples](core-legacy-api/docs/05-request-response-samples.md) | One request and response per endpoint |
 | [Replacing config-server](core-legacy-api/docs/06-replacing-config-server.md) | What a deployment that replaces config-server with `core-legacy-api` has to check: Kubernetes resource names, Consul access, Helm parameters, endpoints, API behavior, metrics, health, and tracing |
+| [Site-management read API](core-legacy-api/docs/08-site-management-read-api.md) | The read-only site-management endpoints under `/api/v1`, the `DECLARATIVE_TENANT_ENABLED` flag that turns them on with their Services and gateway routes, the `routes.json` file they read, and what site-management 2.13.1 offered that they do not |
 | [Tenant Manager read API](core-legacy-api/docs/07-tenant-manager-read-api.md) | The read-only tenant-manager endpoints and the `/watch` change stream, the tenants file they are served from, its reload, and the tenant fields |
 
 ## Deployment parameters
@@ -39,6 +40,8 @@ The parameters below configure the service itself.
 | `CONSUL_URL` | none | URL of the Consul server that stores the properties. The service does not start without it. |
 | `CONSUL_AUTH_MODE` | empty, which takes `M2M_AUTH_MODE` | How the service gets its Consul ACL tokens: `legacy`, `hybrid`, or `k8s`. Set it only for testing; a deployment sets `M2M_AUTH_MODE` alone. See [Consul access](core-legacy-api/docs/06-replacing-config-server.md#consul-access). |
 | `BASELINE_PROJ` | none | Namespace of a config-server whose `global` properties `tenant.default.id` and `bss.tenant.default-id` are copied to `global` when `global` does not have them. Unset, or an unreachable config-server, skips the copy. |
+| `DECLARATIVE_TENANT_ENABLED` | `false` | `true` turns on the tenant-manager and site-management read APIs, renders the `site-management` Service (a stub on a satellite) and publishes the gateway routes of both APIs on a baseline. See [Site-management read API](core-legacy-api/docs/08-site-management-read-api.md#enabling). |
+| `SERVICE_MESH_TYPE` | `Core` | `Core` publishes the routes as `Mesh` resources and `Istio` as an `HTTPRoute`. Both are rendered only when `DECLARATIVE_TENANT_ENABLED` is `true` on a baseline. |
 | `LOG_LEVEL` | `info` | Log level. |
 | `TRACING_ENABLED` | `false` | Sends traces to `TRACING_HOST`. |
 | `TRACING_HOST` | `nc-diagnostic-agent` | Tracing collector host. |

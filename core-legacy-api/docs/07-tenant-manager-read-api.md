@@ -170,6 +170,11 @@ this chart: the deployment that owns the tenant list creates it, with the tenant
 other keys it needs. The volume is `optional: true`, so a deployment that creates no ConfigMap still starts, with an
 empty tenant list.
 
+In declarative tenant mode the chart also mounts the `tenant-manager-configs` ConfigMap at
+`/etc/tenant-manager-configs`. The tenant API does not read it, but it sits beside the site-management read API, which
+serves the common hosts from `common-external-routes.json`. It is rendered by this chart, and optional like the tenants
+volume.
+
 The service reads `/etc/tenants/tenants.json`. The path is fixed in the code; the chart sets no value for it and there
 is no property to override.
 
@@ -194,7 +199,8 @@ The chart guards and the process read the same value, the process through `confi
 ### Gateway routes
 
 In declarative tenant mode the chart exposes the API through the `tenant-manager` Service on port 8080, which selects the
-same pods as `config-server`. That name is the one direct consumers such as maas-agent resolve.
+same pods as `config-server`. That name is the one direct consumers such as maas-agent resolve, and it is also the name
+the clients' `Context` and the gateway backends use.
 
 The routes follow tenant-manager's route types, and their mechanism follows the mesh:
 
@@ -209,9 +215,7 @@ per gateway; core-operator reconciles them into Control Plane, the declarative f
 the chart renders three `HTTPRoute` resources shaped like tenant-manager's own. Nothing is registered from the process, so
 the two mechanisms never write the same routes twice. `SERVICE_MESH_TYPE` selects the mode.
 
-Both route sets point at the `tenant-manager` Service on port 8080, which selects the same pods as `config-server`. That
-name is the one direct consumers such as maas-agent resolve, and it is also the name the clients' `Context` and the
-gateway backends use.
+Both route sets point at the `tenant-manager` Service on port 8080.
 
 The name `tenant-manager` is fixed on purpose. It is the alias that direct consumers and the gateway backends call, and
 the name the old tenant-manager release used; the deployment pipeline's `DEPLOYMENT_RESOURCE_NAME` for this release is

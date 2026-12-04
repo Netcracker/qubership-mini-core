@@ -20,6 +20,10 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/repository"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/service"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
 )
 
@@ -86,11 +90,7 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
-	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
-		tenantStore := tenant.NewStore()
-		go tenantStore.Watch(ctx)
-		registerTenantEndpoints(app, tenantStore)
-	}
+	registerDeclarativeAPIs(app, ctx)
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
@@ -128,6 +128,18 @@ func RunService() {
 	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
 }
 
+// registerDeclarativeAPIs serves the tenant-manager and site-management read APIs, and starts the tenant watcher they share,
+// when DECLARATIVE_TENANT_ENABLED is true. Otherwise nothing is registered and no tenant file is read.
+func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
+	if !configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		return
+	}
+	tenantStore := tenant.NewStore()
+	go tenantStore.Watch(ctx)
+	registerTenantEndpoints(app, tenantStore)
+	registerSiteEndpoints(app, tenantStore)
+}
+
 func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 	tenantController := tenant.NewController(store)
 
@@ -141,6 +153,14 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 	// are both served.
 	api.Get("/watch", tenantController.Watch)
 	api.Get("/watch/*", tenantController.Watch)
+}
+
+// registerSiteEndpoints adds the read-only site-management API. It reads tenants from the same store as the tenant
+// endpoints and routes through the file-backed repository, which is optional like the tenants file.
+func registerSiteEndpoints(app *fiber.App, tenants service.Tenants) {
+	routesRepository := repository.New(site.FilePath(), site.CommonFilePath())
+	siteService := service.New(routesRepository, tenants, site.Protocol())
+	controller.New(siteService).Register(app)
 }
 
 func registerShutdownHooks() {
