@@ -1,4 +1,4 @@
-package watch
+package stomp
 
 import (
 	"sync"

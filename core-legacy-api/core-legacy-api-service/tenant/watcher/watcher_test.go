@@ -1,4 +1,4 @@
-package source
+package watcher
 
 import (
 	"context"
@@ -12,22 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const twoTenants = `[
-	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
-]`
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-}
-
 func TestLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	writeFile(t, path, twoTenants)
 
-	tenants, err := Load(path)
+	tenants, err := New(path).Load()
 	require.NoError(t, err)
 	require.Len(t, tenants, 2)
 	assert.Equal(t, "default", tenants[0].Name)
@@ -36,7 +25,7 @@ func TestLoad(t *testing.T) {
 }
 
 func TestLoadMissingFile(t *testing.T) {
-	_, err := Load(filepath.Join(t.TempDir(), "absent.json"))
+	_, err := New(filepath.Join(t.TempDir(), "absent.json")).Load()
 	assert.Error(t, err)
 }
 
@@ -105,83 +94,95 @@ func TestParseRejectsNonArray(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestWatchEmitsTheFileThenEveryChange(t *testing.T) {
+func TestStartDeliversTheFileThenEveryChange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	writeFile(t, path, twoTenants)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	updates := Watch(ctx, path)
+	delivered := make(chan []*model.Tenant, 8)
+	require.NoError(t, New(path).Start(ctx, func(tenants []*model.Tenant) { delivered <- tenants }))
 
-	initial := receive(t, updates)
+	initial := receive(t, delivered)
 	require.Len(t, initial, 2)
 	assert.Equal(t, "default", initial[0].Name)
 
 	writeFile(t, path, `[{"externalId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}]`)
 
-	next := receive(t, updates)
+	next := receive(t, delivered)
 	require.Len(t, next, 1)
 	assert.Equal(t, "gamma", next[0].Name)
 }
 
-func TestWatchKeepsTheLastListOnABrokenFile(t *testing.T) {
+func TestStartDeliversNothingForABrokenFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	writeFile(t, path, twoTenants)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	updates := Watch(ctx, path)
-	require.Len(t, receive(t, updates), 2)
+	delivered := make(chan []*model.Tenant, 8)
+	require.NoError(t, New(path).Start(ctx, func(tenants []*model.Tenant) { delivered <- tenants }))
+	require.Len(t, receive(t, delivered), 2)
 
 	writeFile(t, path, `not json`)
 
 	select {
-	case tenants, ok := <-updates:
-		t.Fatalf("a broken file must not be published, got %v (open=%v)", tenants, ok)
+	case tenants := <-delivered:
+		t.Fatalf("a broken file must not be handed over, got %v", tenants)
 	case <-time.After(300 * time.Millisecond):
 	}
 }
 
-func TestWatchStopsWhenTheDirectoryCannotBeWatched(t *testing.T) {
-	updates := Watch(context.Background(), filepath.Join(t.TempDir(), "absent-dir", "tenants.json"))
+func TestStartReturnsAnErrorWhenTheDirectoryCannotBeWatched(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "absent-dir", "tenants.json")
 
-	select {
-	case _, ok := <-updates:
-		assert.False(t, ok, "the channel is closed when the directory cannot be watched")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Watch did not close the channel")
-	}
+	err := New(path).Start(context.Background(), func([]*model.Tenant) {})
+
+	assert.Error(t, err)
 }
 
-func TestWatchStopsOnCancellation(t *testing.T) {
+func TestStartStopsOnCancellation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	writeFile(t, path, twoTenants)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	updates := Watch(ctx, path)
-	require.Len(t, receive(t, updates), 2)
+	delivered := make(chan []*model.Tenant, 8)
+	require.NoError(t, New(path).Start(ctx, func(tenants []*model.Tenant) { delivered <- tenants }))
+	require.Len(t, receive(t, delivered), 2)
 
 	cancel()
+	time.Sleep(50 * time.Millisecond) // let the loop see the cancellation before the change lands
+
+	writeFile(t, path, `[{"externalId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}]`)
 
 	select {
-	case _, ok := <-updates:
-		assert.False(t, ok, "the channel is closed after the context is cancelled")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Watch did not close the channel")
+	case tenants := <-delivered:
+		t.Fatalf("a cancelled watcher must deliver nothing, got %v", tenants)
+	case <-time.After(300 * time.Millisecond):
 	}
 }
 
-func receive(t *testing.T, updates <-chan []*model.Tenant) []*model.Tenant {
+func receive(t *testing.T, delivered <-chan []*model.Tenant) []*model.Tenant {
 	t.Helper()
 
 	select {
-	case tenants, ok := <-updates:
-		require.True(t, ok, "the channel was closed")
+	case tenants := <-delivered:
 		return tenants
 	case <-time.After(3 * time.Second):
 		t.Fatal("no tenant list arrived")
 		return nil
 	}
+}
+
+const twoTenants = `[
+	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
+	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+]`
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }

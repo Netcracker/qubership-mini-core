@@ -1,4 +1,4 @@
-package watch
+package stomp
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ import (
 )
 
 // logger is the package's only logger.
-var logger = logging.GetLogger("tenant-watch")
+var logger = logging.GetLogger("tenant-stomp")
 
 const (
 	// tenantChannel is the only destination the stream serves; it is the one the consumers subscribe to.
@@ -32,6 +32,13 @@ const (
 	typeSubscribed = "SUBSCRIBED"
 	typeModified   = "MODIFIED"
 )
+
+// Tenants is what the stream reads: the list a client is sent when it subscribes, and a function that is told about
+// every new snapshot.
+type Tenants interface {
+	List() []*model.Tenant
+	Subscribe(func([]*model.Tenant))
+}
 
 // event is one frame body on the tenant channel. It must stay one line of JSON: the clients keep only the last line of
 // a body.
@@ -88,24 +95,27 @@ type subscriber interface {
 	close()
 }
 
-// Server serves the tenant change stream and keeps the sessions it opened. It is told about a new tenant list by Update
-// and announces the difference; Close ends every session when the process stops.
+// Server serves the tenant change stream and keeps the sessions it opened. It is told about every new tenant list by the
+// store, announces the difference to the open sessions, and closes them all when the process stops.
 type Server struct {
+	tenants Tenants
+
 	mu       sync.Mutex
-	current  []*model.Tenant
+	current  []*model.Tenant // the last snapshot, only to know what changed
 	sessions map[subscriber]struct{}
 }
 
-// New returns a stream serving initial as its first snapshot.
-func New(initial []*model.Tenant) *Server {
-	return &Server{
-		current:  clone(initial),
-		sessions: make(map[subscriber]struct{}),
-	}
+// New returns the change stream. It subscribes to tenants right away, so every snapshot reaches the open sessions, and
+// starts from the list the store holds now; a client that subscribes is sent the whole list at that moment.
+func New(tenants Tenants) *Server {
+	stream := &Server{tenants: tenants, current: tenants.List(), sessions: make(map[subscriber]struct{})}
+	tenants.Subscribe(stream.update)
+	return stream
 }
 
-// Update replaces the served tenant list and announces every tenant that appeared or changed to the open sessions.
-func (s *Server) Update(next []*model.Tenant) {
+// update announces the tenants that appeared or changed since the previous snapshot. The list kept here is only the
+// base for that comparison: a session that subscribes reads the list itself from List.
+func (s *Server) update(next []*model.Tenant) {
 	s.mu.Lock()
 	previous := s.current
 	s.current = clone(next)
@@ -114,12 +124,6 @@ func (s *Server) Update(next []*model.Tenant) {
 	for _, tenant := range changed(previous, next) {
 		s.broadcast(modifiedEvent(tenant))
 	}
-}
-
-func (s *Server) snapshot() []*model.Tenant {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return clone(s.current)
 }
 
 func (s *Server) broadcast(e event) {
@@ -204,7 +208,7 @@ func (s *Server) serve(ws *websocket.Conn) {
 		switch request.Op {
 		case client.SubscribeOp:
 			session.subscribe(request.Sub)
-			if !session.enqueue(outbound{sub: request.Sub, event: subscribedEvent(s.snapshot())}) {
+			if !session.enqueue(outbound{sub: request.Sub, event: subscribedEvent(s.tenants.List())}) {
 				return
 			}
 

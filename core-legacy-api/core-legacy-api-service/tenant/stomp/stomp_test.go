@@ -1,4 +1,4 @@
-package watch
+package stomp
 
 import (
 	"encoding/json"
@@ -39,17 +39,56 @@ var (
 	threeTenants = []*model.Tenant{defaultTenant, probeTenant, gammaTenant}
 )
 
-// newWatchApp serves the stream on the same paths lib/runner.go registers.
-func newWatchApp(t *testing.T, initial []*model.Tenant) (*fiber.App, *Server) {
+// fakeTenants is the store as the stream sees it: a list to read, and a function it is told about every new list
+// through. push does what the store does — store the list, then tell the subscriber.
+type fakeTenants struct {
+	mu         sync.Mutex
+	tenants    []*model.Tenant
+	subscriber func([]*model.Tenant)
+}
+
+func newFakeTenants(tenants []*model.Tenant) *fakeTenants {
+	return &fakeTenants{tenants: tenants}
+}
+
+func (f *fakeTenants) List() []*model.Tenant {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	listed := make([]*model.Tenant, len(f.tenants))
+	copy(listed, f.tenants)
+	return listed
+}
+
+func (f *fakeTenants) Subscribe(subscriber func([]*model.Tenant)) {
+	f.mu.Lock()
+	f.subscriber = subscriber
+	f.mu.Unlock()
+}
+
+func (f *fakeTenants) push(tenants []*model.Tenant) {
+	f.mu.Lock()
+	f.tenants = tenants
+	subscriber := f.subscriber
+	f.mu.Unlock()
+
+	if subscriber != nil {
+		subscriber(tenants)
+	}
+}
+
+// newStreamApp serves the stream on the same paths lib/runner.go registers.
+func newStreamApp(t *testing.T, initial []*model.Tenant) (*fiber.App, *fakeTenants, *Server) {
 	t.Helper()
 
-	server := New(initial)
+	tenants := newFakeTenants(initial)
+	stream := New(tenants)
 
 	app := fiber.New()
 	api := app.Group("/api/v4/tenant-manager")
-	api.Get("/watch", server.Handle)
-	api.Get("/watch/*", server.Handle)
-	return app, server
+	api.Get("/watch", stream.Handle)
+	api.Get("/watch/*", stream.Handle)
+	return app, tenants, stream
 }
 
 func listen(t *testing.T, app *fiber.App) string {
@@ -142,8 +181,8 @@ func writeFrame(t *testing.T, conn *websocket.Conn, payload []byte) {
 	require.NoError(t, conn.WriteMessage(websocket.TextMessage, payload))
 }
 
-func TestWatchRejectsPlainRequest(t *testing.T) {
-	app, _ := newWatchApp(t, twoTenants)
+func TestStreamRejectsPlainRequest(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
 	addr := listen(t, app)
 
 	resp, err := http.Get("http://" + addr + "/api/v4/tenant-manager/watch")
@@ -153,8 +192,8 @@ func TestWatchRejectsPlainRequest(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
-func TestWatchSendsSnapshotAndModifications(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+func TestStreamSendsSnapshotAndModifications(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	assert.Equal(t, "o", readMessage(t, conn), "the upgrade is followed by the SockJS open frame")
@@ -176,7 +215,7 @@ func TestWatchSendsSnapshotAndModifications(t *testing.T) {
 	assert.Equal(t, "default", received.Tenants[0].Name)
 	assert.Equal(t, model.StatusActive, received.Tenants[0].Status)
 
-	server.Update(threeTenants)
+	tenants.push(threeTenants)
 
 	command, headers, body = splitFrame(t, readFrame(t, conn))
 	require.Equal(t, "MESSAGE", command)
@@ -193,8 +232,29 @@ func TestWatchSendsSnapshotAndModifications(t *testing.T) {
 	assert.Equal(t, "r-1", headers["receipt-id"])
 }
 
-func TestWatchSendsNothingWhenTheListIsUnchanged(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+// A client that subscribes after a change is sent the list the store holds now, not the one the stream started with.
+func TestStreamSendsTheCurrentListToALateSubscriber(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
+	addr := listen(t, app)
+
+	tenants.push(threeTenants)
+
+	conn := dial(t, addr)
+	readMessage(t, conn) // "o"
+
+	writeFrame(t, conn, connectPayload())
+	splitFrame(t, readFrame(t, conn))
+	writeFrame(t, conn, subscribePayload("s-1"))
+
+	_, _, body := splitFrame(t, readFrame(t, conn))
+	var received event
+	require.NoError(t, json.Unmarshal([]byte(body), &received))
+	assert.Equal(t, typeSubscribed, received.Type)
+	assert.Len(t, received.Tenants, 3)
+}
+
+func TestStreamSendsNothingWhenTheListIsUnchanged(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -204,15 +264,15 @@ func TestWatchSendsNothingWhenTheListIsUnchanged(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	server.Update(twoTenants)
+	tenants.push(twoTenants)
 
 	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
 	_, payload, err := conn.ReadMessage()
 	assert.Error(t, err, "an unchanged list must not produce a frame, got %q", payload)
 }
 
-func TestWatchSendsOneModifiedPerChangedTenant(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+func TestStreamSendsOneModifiedPerChangedTenant(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -224,7 +284,7 @@ func TestWatchSendsOneModifiedPerChangedTenant(t *testing.T) {
 
 	renamed := *probeTenant
 	renamed.Name = "renamed"
-	server.Update([]*model.Tenant{defaultTenant, &renamed})
+	tenants.push([]*model.Tenant{defaultTenant, &renamed})
 
 	_, _, body := splitFrame(t, readFrame(t, conn))
 	var received event
@@ -233,8 +293,8 @@ func TestWatchSendsOneModifiedPerChangedTenant(t *testing.T) {
 	assert.Equal(t, "renamed", received.Tenants[0].Name)
 }
 
-func TestWatchSkipsATenantWithoutExternalID(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+func TestStreamSkipsATenantWithoutExternalID(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -244,15 +304,15 @@ func TestWatchSkipsATenantWithoutExternalID(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	server.Update(append(twoTenants, &model.Tenant{Name: "anonymous"}))
+	tenants.push(append(twoTenants, &model.Tenant{Name: "anonymous"}))
 
 	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
 	_, payload, err := conn.ReadMessage()
 	assert.Error(t, err, "an entry without an externalId cannot be announced, got %q", payload)
 }
 
-func TestWatchAcceptsSeveralFramesInOneMessage(t *testing.T) {
-	app, _ := newWatchApp(t, twoTenants)
+func TestStreamAcceptsSeveralFramesInOneMessage(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -268,8 +328,8 @@ func TestWatchAcceptsSeveralFramesInOneMessage(t *testing.T) {
 	assert.Equal(t, "s-1", headers["subscription"])
 }
 
-func TestWatchAssemblesAFrameSplitAcrossMessages(t *testing.T) {
-	app, _ := newWatchApp(t, twoTenants)
+func TestStreamAssemblesAFrameSplitAcrossMessages(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -286,8 +346,8 @@ func TestWatchAssemblesAFrameSplitAcrossMessages(t *testing.T) {
 	assert.Equal(t, "s-1", headers["subscription"])
 }
 
-func TestWatchIgnoresSockJSHeartbeatFromClient(t *testing.T) {
-	app, _ := newWatchApp(t, twoTenants)
+func TestStreamIgnoresSockJSHeartbeatFromClient(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -301,8 +361,8 @@ func TestWatchIgnoresSockJSHeartbeatFromClient(t *testing.T) {
 
 // The clients declare heart-beats they never send. The engine derives a read deadline from that declaration and writes
 // heartbeats of its own; both would break an idle stream, so an idle session must survive and stay intact.
-func TestWatchSurvivesAnIdleConnection(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+func TestStreamSurvivesAnIdleConnection(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -314,7 +374,7 @@ func TestWatchSurvivesAnIdleConnection(t *testing.T) {
 
 	time.Sleep(2500 * time.Millisecond) // 2.5 × the declared heart-beat
 
-	server.Update(threeTenants)
+	tenants.push(threeTenants)
 
 	command, headers, body := splitFrame(t, readFrame(t, conn))
 	require.Equal(t, "MESSAGE", command)
@@ -326,7 +386,7 @@ func TestWatchSurvivesAnIdleConnection(t *testing.T) {
 }
 
 func TestServerFansOutAndDropsASlowSubscriber(t *testing.T) {
-	server := New(nil)
+	server := New(newFakeTenants(nil))
 
 	first := &stubSubscriber{}
 	second := &stubSubscriber{}
@@ -346,7 +406,7 @@ func TestServerFansOutAndDropsASlowSubscriber(t *testing.T) {
 }
 
 func TestCloseEndsEverySession(t *testing.T) {
-	server := New(nil)
+	server := New(newFakeTenants(nil))
 
 	subscriber := &stubSubscriber{}
 	server.add(subscriber)
@@ -362,7 +422,7 @@ func TestCloseEndsEverySession(t *testing.T) {
 // TestCloseDisconnectsAnOpenClient proves the client is told the session is over instead of being left to wait on a
 // socket the pod is about to drop.
 func TestCloseDisconnectsAnOpenClient(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+	app, _, stream := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -372,7 +432,7 @@ func TestCloseDisconnectsAnOpenClient(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	server.Close()
+	stream.Close()
 
 	require.NoError(t, conn.SetReadDeadline(time.Now().Add(3*time.Second)))
 	_, _, err := conn.ReadMessage()

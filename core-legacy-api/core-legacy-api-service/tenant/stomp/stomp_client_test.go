@@ -1,4 +1,4 @@
-package watch
+package stomp
 
 import (
 	"encoding/json"
@@ -21,10 +21,10 @@ func (consumerDialer) Dial(u url.URL, dialer websocket.Dialer, headers http.Head
 	return dialer.Dial(u.String(), headers)
 }
 
-// TestWatchWithConsumerClient drives the endpoint with the library the consumers use, so the SockJS envelope, the STOMP
+// TestStreamWithConsumerClient drives the endpoint with the library the consumers use, so the SockJS envelope, the STOMP
 // exchange, the subscription routing and the DISCONNECT receipt are all exercised the way a real client exercises them.
-func TestWatchWithConsumerClient(t *testing.T) {
-	app, server := newWatchApp(t, twoTenants)
+func TestStreamWithConsumerClient(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
 	addr := listen(t, app)
 
 	watchURL, err := url.Parse("ws://" + addr + "/api/v4/tenant-manager/watch")
@@ -43,7 +43,7 @@ func TestWatchWithConsumerClient(t *testing.T) {
 	assert.Equal(t, "default", received.Tenants[0].Name)
 	assert.Equal(t, model.StatusActive, received.Tenants[0].Status)
 
-	server.Update(threeTenants)
+	tenants.push(threeTenants)
 
 	received = receiveEvent(t, subscription)
 	assert.Equal(t, typeModified, received.Type)
