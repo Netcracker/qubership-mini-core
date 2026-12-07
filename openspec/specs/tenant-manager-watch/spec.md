@@ -90,9 +90,8 @@ of the current snapshot in the same representation the read API serves: five fie
 
 On a reload that changes the tenants, the service SHALL send a `MODIFIED` event carrying the tenant for every tenant that
 appears for the first time and for every tenant whose name, domain name or namespace changed. `CREATED` SHALL NOT be
-sent: the MaaS client ignores it, so an appeared tenant would never reach that consumer. A reload that leaves the tenants
-unchanged SHALL send nothing. A tenant that disappears from the file
-SHALL NOT produce an event.
+sent, because the MaaS client ignores it. A reload that leaves the tenants unchanged SHALL send nothing, and a tenant
+that disappears from the file SHALL NOT produce an event.
 
 #### Scenario: Tenant added
 
@@ -113,6 +112,22 @@ SHALL NOT produce an event.
 
 - **WHEN** an entry is removed from the file
 - **THEN** no event is sent, and the next subscriber snapshot no longer lists it
+
+### Requirement: Tenant identity in change events
+
+A tenant SHALL be identified in the change stream by its `externalId`, compared ignoring case. An entry without an
+`externalId` SHALL NOT produce an event: the file is expected to set it, and two such entries could not be told apart.
+The entry SHALL still be listed by the read API.
+
+#### Scenario: Same externalId, other letter case
+
+- **WHEN** an entry reappears with its `externalId` in another letter case and no other change
+- **THEN** no event is sent
+
+#### Scenario: Entry without an externalId
+
+- **WHEN** an entry appears or changes in the file without an `externalId`
+- **THEN** no event is sent, and the entry is still listed by the read API
 
 ### Requirement: Subscriber isolation
 

@@ -45,7 +45,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/tenant.Tenant"
+                                "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant"
                             }
                         }
                     }
@@ -75,13 +75,13 @@ const docTemplate = `{
                     "200": {
                         "description": "The tenant",
                         "schema": {
-                            "$ref": "#/definitions/tenant.Tenant"
+                            "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant"
                         }
                     },
                     "400": {
                         "description": "ObjectId is not a UUID",
                         "schema": {
-                            "$ref": "#/definitions/tenant.invalidObjectID"
+                            "$ref": "#/definitions/tenant_controller.invalidObjectID"
                         }
                     },
                     "404": {
@@ -1009,6 +1009,26 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant": {
+            "type": "object",
+            "properties": {
+                "domainName": {
+                    "type": "string"
+                },
+                "externalId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "model.Environment": {
             "type": "object",
             "properties": {
@@ -1052,27 +1072,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tenant.Tenant": {
-            "type": "object",
-            "properties": {
-                "domainName": {
-                    "type": "string"
-                },
-                "externalId": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "namespace": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
-        "tenant.invalidObjectID": {
+        "tenant_controller.invalidObjectID": {
             "type": "object",
             "properties": {
                 "errorMessage": {

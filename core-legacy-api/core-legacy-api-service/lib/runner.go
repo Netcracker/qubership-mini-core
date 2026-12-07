@@ -20,8 +20,15 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/source"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/store"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/watch"
 )
+
+// tenantFile is where the chart mounts the tenants ConfigMap.
+const tenantFile = "/etc/tenants/tenants.json"
 
 var (
 	ctx, globalCancel = context.WithCancel(
@@ -88,9 +95,25 @@ func RunService() {
 	registerProbeEndpoints(app, healthService, readinessService)
 
 	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
-		tenantStore := tenant.NewStore()
-		go tenantStore.Watch(ctx)
-		registerTenantEndpoints(app, tenantStore)
+		initial, err := source.Load(tenantFile)
+		if err != nil {
+			logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", tenantFile, err)
+			initial = []model.Tenant{}
+		}
+
+		tenants := store.New()
+		tenants.Reload(initial)
+
+		stream := watch.New(ctx, initial)
+
+		go func() {
+			for next := range source.Changes(ctx, tenantFile) {
+				tenants.Reload(next)
+				stream.Update(next)
+			}
+		}()
+
+		registerTenantEndpoints(app, controller.New(tenants), stream.Handle)
 	}
 
 	configController := config.NewConfigPropertiesController(consulService)
@@ -129,9 +152,7 @@ func RunService() {
 	server.StartServer(app, "http.server.bind")
 }
 
-func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
-	tenantController := tenant.NewController(store)
-
+func registerTenantEndpoints(app *fiber.App, tenantController *controller.Controller, watchHandler fiber.Handler) {
 	api := app.Group("/api/v4/tenant-manager")
 	api.Get("/manage/tenants", tenantController.GetTenants)
 	api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
@@ -140,8 +161,8 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 
 	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children
 	// are both served.
-	api.Get("/watch", tenantController.Watch)
-	api.Get("/watch/*", tenantController.Watch)
+	api.Get("/watch", watchHandler)
+	api.Get("/watch/*", watchHandler)
 }
 
 func registerShutdownHooks() {

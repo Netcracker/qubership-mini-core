@@ -1,15 +1,15 @@
-package tenant
+package watch
 
 import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 	stompws "github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +24,7 @@ func (consumerDialer) Dial(u url.URL, dialer websocket.Dialer, headers http.Head
 // TestWatchWithConsumerClient drives the endpoint with the library the consumers use, so the SockJS envelope, the STOMP
 // exchange, the subscription routing and the DISCONNECT receipt are all exercised the way a real client exercises them.
 func TestWatchWithConsumerClient(t *testing.T) {
-	app, store := newWatchApp(t, twoTenants)
+	app, server := newWatchApp(t, twoTenants)
 	addr := listen(t, app)
 
 	watchURL, err := url.Parse("ws://" + addr + "/api/v4/tenant-manager/watch")
@@ -41,10 +41,9 @@ func TestWatchWithConsumerClient(t *testing.T) {
 	assert.Equal(t, typeSubscribed, received.Type)
 	require.Len(t, received.Tenants, 2)
 	assert.Equal(t, "default", received.Tenants[0].Name)
-	assert.Equal(t, StatusActive, received.Tenants[0].Status)
+	assert.Equal(t, model.StatusActive, received.Tenants[0].Status)
 
-	require.NoError(t, os.WriteFile(store.path, []byte(threeTenants), 0o600))
-	require.NoError(t, store.reload())
+	server.Update(threeTenants)
 
 	received = receiveEvent(t, subscription)
 	assert.Equal(t, typeModified, received.Type)

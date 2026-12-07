@@ -8,6 +8,19 @@ definitions:
           type: string
         type: array
     type: object
+  github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant:
+    properties:
+      domainName:
+        type: string
+      externalId:
+        type: string
+      name:
+        type: string
+      namespace:
+        type: string
+      status:
+        type: string
+    type: object
   model.Environment:
     properties:
       label:
@@ -36,20 +49,7 @@ definitions:
           type: string
         type: object
     type: object
-  tenant.Tenant:
-    properties:
-      domainName:
-        type: string
-      externalId:
-        type: string
-      name:
-        type: string
-      namespace:
-        type: string
-      status:
-        type: string
-    type: object
-  tenant.invalidObjectID:
+  tenant_controller.invalidObjectID:
     properties:
       errorMessage:
         type: string
@@ -619,7 +619,7 @@ paths:
           description: All tenants
           schema:
             items:
-              $ref: '#/definitions/tenant.Tenant'
+              $ref: '#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant'
             type: array
       summary: Get the tenant list
       tags:
@@ -641,11 +641,11 @@ paths:
         "200":
           description: The tenant
           schema:
-            $ref: '#/definitions/tenant.Tenant'
+            $ref: '#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant'
         "400":
           description: ObjectId is not a UUID
           schema:
-            $ref: '#/definitions/tenant.invalidObjectID'
+            $ref: '#/definitions/tenant_controller.invalidObjectID'
         "404":
           description: No tenant with that identifier
           schema:
