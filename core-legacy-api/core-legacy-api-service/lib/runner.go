@@ -20,7 +20,14 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/store"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/watcher"
 )
+
+// tenantFile is where the chart mounts the tenants ConfigMap.
+const tenantFile = "/etc/tenants/tenants.json"
 
 var (
 	ctx, globalCancel = context.WithCancel(
@@ -84,6 +91,33 @@ func RunService() {
 
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
+
+	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		tenants := store.New(watcher.New(tenantFile))
+		stream := stomp.New(tenants)
+
+		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
+		// client that connects right after startup is served real tenants, and every later snapshot travels from the
+		// watcher through the store into the stream.
+		tenants.Start(ctx)
+
+		tenantController := controller.New(tenants)
+
+		api := app.Group("/api/v4/tenant-manager")
+		api.Get("/manage/tenants", tenantController.GetTenants)
+		api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+		api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+		api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+
+		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
+		// children are both served.
+		api.Get("/watch", stream.Handle)
+		api.Get("/watch/*", stream.Handle)
+
+		// Closing the sessions before the server stops lets a client see the close and reconnect, instead of waiting
+		// on a socket that is about to be dropped.
+		shutdownHooks = append(shutdownHooks, stream.Close)
+	}
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
