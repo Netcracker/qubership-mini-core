@@ -9,22 +9,22 @@ import (
 )
 
 var (
-	defaultTenant = model.Tenant{
+	defaultTenant = &model.Tenant{
 		ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
 		Name:       "default",
 		Status:     model.StatusActive,
 	}
-	probeTenant = model.Tenant{
+	probeTenant = &model.Tenant{
 		ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 		Name:       "probe",
 		DomainName: "api-spec-probe",
 		Namespace:  "junit-in-k8s",
 		Status:     model.StatusActive,
 	}
-	twoTenants = []model.Tenant{defaultTenant, probeTenant}
+	twoTenants = []*model.Tenant{defaultTenant, probeTenant}
 )
 
-func newLoaded(tenants ...model.Tenant) *Store {
+func newLoaded(tenants ...*model.Tenant) *Store {
 	store := New()
 	store.Reload(tenants)
 	return store
@@ -40,18 +40,18 @@ func TestList(t *testing.T) {
 }
 
 func TestListOfEmptyStore(t *testing.T) {
-	assert.Equal(t, []model.Tenant{}, New().List())
+	assert.Equal(t, []*model.Tenant{}, New().List())
 }
 
 func TestListIsACopy(t *testing.T) {
 	store := newLoaded(twoTenants...)
 
 	listed := store.List()
-	listed[0].Name = "mutated"
+	listed[0] = nil
 
-	assert.Equal(t, "default", store.List()[0].Name, "a caller cannot change what the store serves")
+	assert.Equal(t, "default", store.List()[0].Name, "a caller cannot change the slice the store serves")
 
-	store.Reload([]model.Tenant{{Name: "only"}})
+	store.Reload([]*model.Tenant{{Name: "only"}})
 	assert.Len(t, listed, 2, "a list taken before the swap keeps its tenants")
 }
 
@@ -75,6 +75,10 @@ func TestByExternalID(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			tenant, found := store.ByExternalID(test.id)
 			assert.Equal(t, test.found, found)
+			if !found {
+				assert.Nil(t, tenant, "a miss must not hand back a tenant")
+				return
+			}
 			assert.Equal(t, test.expected, tenant.Name)
 		})
 	}
@@ -102,14 +106,18 @@ func TestByDNS(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			tenant, found := store.ByDNS(test.value)
 			assert.Equal(t, test.found, found)
+			if !found {
+				assert.Nil(t, tenant, "a miss must not hand back a tenant")
+				return
+			}
 			assert.Equal(t, test.expected, tenant.Name)
 		})
 	}
 }
 
 func TestByDNSPrefersTheNameOverTheDomainName(t *testing.T) {
-	named := model.Tenant{ExternalID: "a", Name: "shared"}
-	domained := model.Tenant{ExternalID: "b", Name: "other", DomainName: "shared"}
+	named := &model.Tenant{ExternalID: "a", Name: "shared"}
+	domained := &model.Tenant{ExternalID: "b", Name: "other", DomainName: "shared"}
 
 	store := newLoaded(named, domained)
 
@@ -120,8 +128,8 @@ func TestByDNSPrefersTheNameOverTheDomainName(t *testing.T) {
 
 func TestLastEntryWinsForADuplicateKey(t *testing.T) {
 	store := newLoaded(
-		model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first"},
-		model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "second"},
+		&model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first"},
+		&model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "second"},
 	)
 
 	tenant, found := store.ByExternalID("38dd47ab-487f-4521-b74f-795fc41d5de0")
@@ -132,7 +140,7 @@ func TestLastEntryWinsForADuplicateKey(t *testing.T) {
 func TestReloadReplacesTheList(t *testing.T) {
 	store := newLoaded(twoTenants...)
 
-	store.Reload([]model.Tenant{{Name: "only"}})
+	store.Reload([]*model.Tenant{{Name: "only"}})
 
 	tenants := store.List()
 	require.Len(t, tenants, 1)
@@ -144,5 +152,5 @@ func TestReloadAcceptsNil(t *testing.T) {
 
 	store.Reload(nil)
 
-	assert.Equal(t, []model.Tenant{}, store.List())
+	assert.Equal(t, []*model.Tenant{}, store.List())
 }

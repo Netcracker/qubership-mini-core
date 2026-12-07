@@ -24,8 +24,8 @@ type entry struct {
 }
 
 // Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
-// checked, filtered or reordered.
-func Load(path string) ([]model.Tenant, error) {
+// checked, filtered or reordered. The tenants are immutable once returned.
+func Load(path string) ([]*model.Tenant, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -33,15 +33,15 @@ func Load(path string) ([]model.Tenant, error) {
 	return parse(data)
 }
 
-func parse(data []byte) ([]model.Tenant, error) {
+func parse(data []byte) ([]*model.Tenant, error) {
 	var entries []entry
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return nil, err
 	}
 
-	tenants := make([]model.Tenant, 0, len(entries))
+	tenants := make([]*model.Tenant, 0, len(entries))
 	for _, e := range entries {
-		tenants = append(tenants, model.Tenant{
+		tenants = append(tenants, &model.Tenant{
 			ExternalID: e.ExternalID,
 			Name:       e.Name,
 			DomainName: e.DomainName,
@@ -52,17 +52,17 @@ func parse(data []byte) ([]model.Tenant, error) {
 	return tenants, nil
 }
 
-// Changes watches the directory holding the tenants file and emits the whole tenant list on every change, until ctx is
-// cancelled. It re-reads the file once before waiting for changes, so a write that lands between the caller's own Load
-// and the directory watch being ready is still seen; that first list may be identical to what the caller loaded.
+// Watch follows the tenants file and emits the whole tenant list on every change, until ctx is cancelled. It re-reads
+// the file once before waiting for changes, so a write that lands between the caller's own Load and the directory
+// watch being ready is still seen; that first list may be identical to what the caller loaded.
 //
 // A file that cannot be read or parsed emits nothing and keeps the last good list wherever it is served. The channel is
 // closed when ctx is cancelled or the directory cannot be watched.
-func Changes(ctx context.Context, path string) <-chan []model.Tenant {
-	changes := make(chan []model.Tenant)
+func Watch(ctx context.Context, path string) <-chan []*model.Tenant {
+	updates := make(chan []*model.Tenant)
 
 	go func() {
-		defer close(changes)
+		defer close(updates)
 
 		watcher, err := fsnotify.NewWatcher()
 		if err != nil {
@@ -80,7 +80,7 @@ func Changes(ctx context.Context, path string) <-chan []model.Tenant {
 			return
 		}
 
-		publish(ctx, changes, path)
+		publish(ctx, updates, path)
 
 		for {
 			select {
@@ -92,7 +92,7 @@ func Changes(ctx context.Context, path string) <-chan []model.Tenant {
 					return
 				}
 				logger.Debugf("Tenants directory changed: %s", event.Name)
-				publish(ctx, changes, path)
+				publish(ctx, updates, path)
 
 			case failure, ok := <-watcher.Errors:
 				if !ok {
@@ -103,10 +103,10 @@ func Changes(ctx context.Context, path string) <-chan []model.Tenant {
 		}
 	}()
 
-	return changes
+	return updates
 }
 
-func publish(ctx context.Context, changes chan<- []model.Tenant, path string) {
+func publish(ctx context.Context, updates chan<- []*model.Tenant, path string) {
 	tenants, err := Load(path)
 	if err != nil {
 		logger.Warnf("Keeping the previous tenant list, cannot reload %s: %v", path, err)
@@ -114,7 +114,7 @@ func publish(ctx context.Context, changes chan<- []model.Tenant, path string) {
 	}
 
 	select {
-	case changes <- tenants:
+	case updates <- tenants:
 		logger.InfoC(ctx, "Tenant list reloaded: %d tenants", len(tenants))
 	case <-ctx.Done():
 	}

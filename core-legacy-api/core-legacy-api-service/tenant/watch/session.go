@@ -82,7 +82,11 @@ func (s *session) enqueue(item outbound) bool {
 func (s *session) close() {
 	s.stopOnce.Do(func() {
 		close(s.done)
-		_ = s.sock.Close()
+		// The close frame is what tells the client the session is over. Closing the connection itself would do nothing
+		// here: fasthttp closes a hijacked connection only when the upgrade handler returns, and this runs next to it.
+		if err := s.sock.shutdown(); err != nil {
+			logger.Debugf("Cannot send the close frame to %s: %v", s.sock.RemoteAddr(), err)
+		}
 	})
 }
 

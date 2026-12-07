@@ -23,29 +23,29 @@ const twoTenantsJSON = `[
 ]`
 
 // tenantsOf is the fixture loader: the file shape, with the status the source adds.
-func tenantsOf(t *testing.T, content string) []model.Tenant {
+func tenantsOf(t *testing.T, content string) []*model.Tenant {
 	t.Helper()
 
-	var tenants []model.Tenant
+	var tenants []*model.Tenant
 	require.NoError(t, json.Unmarshal([]byte(content), &tenants))
-	for i := range tenants {
-		tenants[i].Status = model.StatusActive
+	for _, tenant := range tenants {
+		tenant.Status = model.StatusActive
 	}
 	return tenants
 }
 
 // fakeStore is the tenant list the handlers read, without the real store: the controller depends on the interface.
-type fakeStore []model.Tenant
+type fakeStore []*model.Tenant
 
-func (f fakeStore) List() []model.Tenant {
+func (f fakeStore) List() []*model.Tenant {
 	if len(f) == 0 {
-		return []model.Tenant{}
+		return []*model.Tenant{}
 	}
 	return f
 }
 
-func (f fakeStore) ByExternalID(id string) (model.Tenant, bool) {
-	var found model.Tenant
+func (f fakeStore) ByExternalID(id string) (*model.Tenant, bool) {
+	var found *model.Tenant
 	var matched bool
 	for _, tenant := range f {
 		if strings.EqualFold(tenant.ExternalID, id) {
@@ -55,8 +55,8 @@ func (f fakeStore) ByExternalID(id string) (model.Tenant, bool) {
 	return found, matched
 }
 
-func (f fakeStore) ByDNS(value string) (model.Tenant, bool) {
-	var found model.Tenant
+func (f fakeStore) ByDNS(value string) (*model.Tenant, bool) {
+	var found *model.Tenant
 	var matched bool
 	for _, tenant := range f {
 		if strings.EqualFold(tenant.Name, value) {
@@ -74,7 +74,7 @@ func (f fakeStore) ByDNS(value string) (model.Tenant, bool) {
 	return found, matched
 }
 
-func newTestApp(t *testing.T, tenants []model.Tenant) *fiber.App {
+func newTestApp(t *testing.T, tenants []*model.Tenant) *fiber.App {
 	t.Helper()
 
 	controller := New(fakeStore(tenants))
@@ -277,7 +277,7 @@ func TestGetTenantNameByExternalID(t *testing.T) {
 func TestGetTenantNameNotFound(t *testing.T) {
 	tests := []struct {
 		name    string
-		tenants []model.Tenant
+		tenants []*model.Tenant
 		target  string
 	}{
 		{

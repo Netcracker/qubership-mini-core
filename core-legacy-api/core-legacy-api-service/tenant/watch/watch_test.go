@@ -1,7 +1,6 @@
 package watch
 
 import (
-	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -18,36 +17,33 @@ import (
 )
 
 var (
-	defaultTenant = model.Tenant{
+	defaultTenant = &model.Tenant{
 		ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
 		Name:       "default",
 		Status:     model.StatusActive,
 	}
-	probeTenant = model.Tenant{
+	probeTenant = &model.Tenant{
 		ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 		Name:       "probe",
 		DomainName: "api-spec-probe",
 		Namespace:  "junit-in-k8s",
 		Status:     model.StatusActive,
 	}
-	gammaTenant = model.Tenant{
+	gammaTenant = &model.Tenant{
 		ExternalID: "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11",
 		Name:       "gamma",
 		Status:     model.StatusActive,
 	}
 
-	twoTenants   = []model.Tenant{defaultTenant, probeTenant}
-	threeTenants = []model.Tenant{defaultTenant, probeTenant, gammaTenant}
+	twoTenants   = []*model.Tenant{defaultTenant, probeTenant}
+	threeTenants = []*model.Tenant{defaultTenant, probeTenant, gammaTenant}
 )
 
 // newWatchApp serves the stream on the same paths lib/runner.go registers.
-func newWatchApp(t *testing.T, initial []model.Tenant) (*fiber.App, *Server) {
+func newWatchApp(t *testing.T, initial []*model.Tenant) (*fiber.App, *Server) {
 	t.Helper()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	server := New(ctx, initial)
+	server := New(initial)
 
 	app := fiber.New()
 	api := app.Group("/api/v4/tenant-manager")
@@ -226,9 +222,9 @@ func TestWatchSendsOneModifiedPerChangedTenant(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	renamed := probeTenant
+	renamed := *probeTenant
 	renamed.Name = "renamed"
-	server.Update([]model.Tenant{defaultTenant, renamed})
+	server.Update([]*model.Tenant{defaultTenant, &renamed})
 
 	_, _, body := splitFrame(t, readFrame(t, conn))
 	var received event
@@ -248,7 +244,7 @@ func TestWatchSkipsATenantWithoutExternalID(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	server.Update(append(twoTenants, model.Tenant{Name: "anonymous"}))
+	server.Update(append(twoTenants, &model.Tenant{Name: "anonymous"}))
 
 	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
 	_, payload, err := conn.ReadMessage()
@@ -330,37 +326,60 @@ func TestWatchSurvivesAnIdleConnection(t *testing.T) {
 }
 
 func TestServerFansOutAndDropsASlowSubscriber(t *testing.T) {
-	server := New(context.Background(), nil)
+	server := New(nil)
 
 	first := &stubSubscriber{}
 	second := &stubSubscriber{}
 	server.add(first)
 	server.add(second)
 
-	server.broadcast(modifiedEvent(model.Tenant{Name: "one"}))
+	server.broadcast(modifiedEvent(&model.Tenant{Name: "one"}))
 	assert.Len(t, first.events(), 1)
 	assert.Len(t, second.events(), 1)
 
 	second.full = true
-	server.broadcast(modifiedEvent(model.Tenant{Name: "two"}))
+	server.broadcast(modifiedEvent(&model.Tenant{Name: "two"}))
 
 	assert.True(t, second.isClosed(), "a subscriber that cannot take the event is dropped")
 	assert.Len(t, first.events(), 2, "the other subscriber keeps receiving")
 	assert.Len(t, server.sessions, 1)
 }
 
-func TestServerClosesEverySessionWhenTheContextEnds(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	server := New(ctx, nil)
+func TestCloseEndsEverySession(t *testing.T) {
+	server := New(nil)
 
 	subscriber := &stubSubscriber{}
 	server.add(subscriber)
 
-	cancel()
+	server.Close()
 
-	require.Eventually(t, func() bool {
-		return subscriber.isClosed()
-	}, 2*time.Second, 10*time.Millisecond, "the sessions are closed so the clients reconnect elsewhere")
+	assert.True(t, subscriber.isClosed(), "the sessions are closed so the clients reconnect elsewhere")
+	assert.Empty(t, server.sessions, "a closed session is forgotten")
+
+	server.Close() // the shutdown hook and a late signal may both ask
+}
+
+// TestCloseDisconnectsAnOpenClient proves the client is told the session is over instead of being left to wait on a
+// socket the pod is about to drop.
+func TestCloseDisconnectsAnOpenClient(t *testing.T) {
+	app, server := newWatchApp(t, twoTenants)
+	conn := dial(t, listen(t, app))
+
+	readMessage(t, conn) // "o"
+
+	writeFrame(t, conn, connectPayload())
+	splitFrame(t, readFrame(t, conn))
+	writeFrame(t, conn, subscribePayload("s-1"))
+	splitFrame(t, readFrame(t, conn))
+
+	server.Close()
+
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(3*time.Second)))
+	_, _, err := conn.ReadMessage()
+
+	var closed *websocket.CloseError
+	require.ErrorAs(t, err, &closed, "the client reads a close frame, not an idle connection")
+	assert.Equal(t, websocket.CloseNormalClosure, closed.Code)
 }
 
 type stubSubscriber struct {
