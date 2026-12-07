@@ -1,4 +1,4 @@
-package tenant
+package controller
 
 import (
 	"fmt"
@@ -6,7 +6,19 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/netcracker/qubership-core-lib-go/v3/logging"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
 )
+
+// logger is the package's only logger.
+var logger = logging.GetLogger("tenant-controller")
+
+// TenantStore is what the handlers read from: the store of the current tenants, whichever one the caller wires.
+type TenantStore interface {
+	List() []model.Tenant
+	ByExternalID(id string) (model.Tenant, bool)
+	ByDNS(value string) (model.Tenant, bool)
+}
 
 // tenantNameNotFound is the body tenant-manager answers when its id matches no tenant.
 const tenantNameNotFound = "There is no tenant with such id"
@@ -17,11 +29,11 @@ const tenantNameContentType = "application/json;charset=UTF-8"
 
 // Controller serves the read-only tenant-manager API.
 type Controller struct {
-	store *Store
+	tenants TenantStore
 }
 
-func NewController(store *Store) *Controller {
-	return &Controller{store: store}
+func New(tenants TenantStore) *Controller {
+	return &Controller{tenants: tenants}
 }
 
 // GetTenants godoc
@@ -32,10 +44,10 @@ func NewController(store *Store) *Controller {
 // @Produce application/json
 // @Param search query string false "Ignored, accepted for compatibility"
 // @Param routes query boolean false "Ignored, accepted for compatibility"
-// @Success 200 {array} Tenant "All tenants"
+// @Success 200 {array} model.Tenant "All tenants"
 // @Router /api/v4/tenant-manager/manage/tenants [get]
 func (ctrl *Controller) GetTenants(c fiber.Ctx) error {
-	tenants := ctrl.store.List()
+	tenants := ctrl.tenants.List()
 	logger.DebugC(c.Context(), "Returning %d tenants", len(tenants))
 	return c.Status(http.StatusOK).JSON(tenants)
 }
@@ -52,7 +64,7 @@ type invalidObjectID struct {
 // @Tags Tenant Manager
 // @Produce application/json
 // @Param objectId path string true "Tenant externalId"
-// @Success 200 {object} Tenant "The tenant"
+// @Success 200 {object} model.Tenant "The tenant"
 // @Failure 400 {object} invalidObjectID "ObjectId is not a UUID"
 // @Failure 404 {string} string "No tenant with that identifier"
 // @Router /api/v4/tenant-manager/manage/tenants/{objectId} [get]
@@ -66,7 +78,7 @@ func (ctrl *Controller) GetTenantByExternalID(c fiber.Ctx) error {
 			JSON(invalidObjectID{ErrorMessage: fmt.Sprintf("ObjectId = %s is not valid", objectID)})
 	}
 
-	tenant, found := ctrl.store.ByExternalID(objectID)
+	tenant, found := ctrl.tenants.ByExternalID(objectID)
 	if !found {
 		logger.DebugC(c.Context(), "No tenant with objectId=%s", objectID)
 		c.Set(fiber.HeaderContentType, fiber.MIMETextPlainCharsetUTF8)
@@ -94,7 +106,7 @@ func (ctrl *Controller) FindTenantIDByDNS(c fiber.Ctx) error {
 		return sendEmptyNotFound(c)
 	}
 
-	tenant, found := ctrl.store.ByDNS(dns)
+	tenant, found := ctrl.tenants.ByDNS(dns)
 	if !found || tenant.ExternalID == "" {
 		logger.DebugC(c.Context(), "No tenant found for dns=%s", dns)
 		return sendEmptyNotFound(c)
@@ -119,7 +131,7 @@ func (ctrl *Controller) GetTenantNameByExternalID(c fiber.Ctx) error {
 	id := c.Params("id")
 	logger.DebugC(c.Context(), "Looking up tenant name by id=%s", id)
 
-	tenant, found := ctrl.store.ByExternalID(id)
+	tenant, found := ctrl.tenants.ByExternalID(id)
 	c.Set(fiber.HeaderContentType, tenantNameContentType)
 	if !found {
 		logger.DebugC(c.Context(), "No tenant with id=%s", id)

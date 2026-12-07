@@ -1,11 +1,10 @@
-package tenant
+package watch
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,30 +12,48 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gorilla/websocket"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const threeTenants = `[
-	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"},
-	{"externalId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}
-]`
+var (
+	defaultTenant = model.Tenant{
+		ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0",
+		Name:       "default",
+		Status:     model.StatusActive,
+	}
+	probeTenant = model.Tenant{
+		ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
+		Name:       "probe",
+		DomainName: "api-spec-probe",
+		Namespace:  "junit-in-k8s",
+		Status:     model.StatusActive,
+	}
+	gammaTenant = model.Tenant{
+		ExternalID: "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11",
+		Name:       "gamma",
+		Status:     model.StatusActive,
+	}
 
-// newWatchApp returns an app serving the tenant API and the store behind it, so a test can trigger a reload.
-func newWatchApp(t *testing.T, content string) (*fiber.App, *Store) {
+	twoTenants   = []model.Tenant{defaultTenant, probeTenant}
+	threeTenants = []model.Tenant{defaultTenant, probeTenant, gammaTenant}
+)
+
+// newWatchApp serves the stream on the same paths lib/runner.go registers.
+func newWatchApp(t *testing.T, initial []model.Tenant) (*fiber.App, *Server) {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "tenants.json")
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 
-	store := newStore(path)
-	require.NoError(t, store.reload())
+	server := New(ctx, initial)
 
 	app := fiber.New()
-	mountTenantRoutes(app, store)
-	return app, store
+	api := app.Group("/api/v4/tenant-manager")
+	api.Get("/watch", server.Handle)
+	api.Get("/watch/*", server.Handle)
+	return app, server
 }
 
 func listen(t *testing.T, app *fiber.App) string {
@@ -141,7 +158,7 @@ func TestWatchRejectsPlainRequest(t *testing.T) {
 }
 
 func TestWatchSendsSnapshotAndModifications(t *testing.T) {
-	app, store := newWatchApp(t, twoTenants)
+	app, server := newWatchApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	assert.Equal(t, "o", readMessage(t, conn), "the upgrade is followed by the SockJS open frame")
@@ -161,10 +178,9 @@ func TestWatchSendsSnapshotAndModifications(t *testing.T) {
 	assert.Equal(t, typeSubscribed, received.Type)
 	assert.Len(t, received.Tenants, 2)
 	assert.Equal(t, "default", received.Tenants[0].Name)
-	assert.Equal(t, StatusActive, received.Tenants[0].Status)
+	assert.Equal(t, model.StatusActive, received.Tenants[0].Status)
 
-	require.NoError(t, os.WriteFile(store.path, []byte(threeTenants), 0o600))
-	require.NoError(t, store.reload())
+	server.Update(threeTenants)
 
 	command, headers, body = splitFrame(t, readFrame(t, conn))
 	require.Equal(t, "MESSAGE", command)
@@ -181,8 +197,8 @@ func TestWatchSendsSnapshotAndModifications(t *testing.T) {
 	assert.Equal(t, "r-1", headers["receipt-id"])
 }
 
-func TestWatchSendsNothingWhenTheFileIsUnchanged(t *testing.T) {
-	app, store := newWatchApp(t, twoTenants)
+func TestWatchSendsNothingWhenTheListIsUnchanged(t *testing.T) {
+	app, server := newWatchApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -192,11 +208,51 @@ func TestWatchSendsNothingWhenTheFileIsUnchanged(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	require.NoError(t, store.reload())
+	server.Update(twoTenants)
 
 	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
 	_, payload, err := conn.ReadMessage()
-	assert.Error(t, err, "an unchanged reload must not produce a frame, got %q", payload)
+	assert.Error(t, err, "an unchanged list must not produce a frame, got %q", payload)
+}
+
+func TestWatchSendsOneModifiedPerChangedTenant(t *testing.T) {
+	app, server := newWatchApp(t, twoTenants)
+	conn := dial(t, listen(t, app))
+
+	readMessage(t, conn) // "o"
+
+	writeFrame(t, conn, connectPayload())
+	splitFrame(t, readFrame(t, conn))
+	writeFrame(t, conn, subscribePayload("s-1"))
+	splitFrame(t, readFrame(t, conn))
+
+	renamed := probeTenant
+	renamed.Name = "renamed"
+	server.Update([]model.Tenant{defaultTenant, renamed})
+
+	_, _, body := splitFrame(t, readFrame(t, conn))
+	var received event
+	require.NoError(t, json.Unmarshal([]byte(body), &received))
+	require.Len(t, received.Tenants, 1)
+	assert.Equal(t, "renamed", received.Tenants[0].Name)
+}
+
+func TestWatchSkipsATenantWithoutExternalID(t *testing.T) {
+	app, server := newWatchApp(t, twoTenants)
+	conn := dial(t, listen(t, app))
+
+	readMessage(t, conn) // "o"
+
+	writeFrame(t, conn, connectPayload())
+	splitFrame(t, readFrame(t, conn))
+	writeFrame(t, conn, subscribePayload("s-1"))
+	splitFrame(t, readFrame(t, conn))
+
+	server.Update(append(twoTenants, model.Tenant{Name: "anonymous"}))
+
+	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
+	_, payload, err := conn.ReadMessage()
+	assert.Error(t, err, "an entry without an externalId cannot be announced, got %q", payload)
 }
 
 func TestWatchAcceptsSeveralFramesInOneMessage(t *testing.T) {
@@ -250,7 +306,7 @@ func TestWatchIgnoresSockJSHeartbeatFromClient(t *testing.T) {
 // The clients declare heart-beats they never send. The engine derives a read deadline from that declaration and writes
 // heartbeats of its own; both would break an idle stream, so an idle session must survive and stay intact.
 func TestWatchSurvivesAnIdleConnection(t *testing.T) {
-	app, store := newWatchApp(t, twoTenants)
+	app, server := newWatchApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -262,8 +318,7 @@ func TestWatchSurvivesAnIdleConnection(t *testing.T) {
 
 	time.Sleep(2500 * time.Millisecond) // 2.5 × the declared heart-beat
 
-	require.NoError(t, os.WriteFile(store.path, []byte(threeTenants), 0o600))
-	require.NoError(t, store.reload())
+	server.Update(threeTenants)
 
 	command, headers, body := splitFrame(t, readFrame(t, conn))
 	require.Equal(t, "MESSAGE", command)
@@ -274,23 +329,38 @@ func TestWatchSurvivesAnIdleConnection(t *testing.T) {
 	assert.Equal(t, typeModified, received.Type)
 }
 
-func TestHubFansOutAndDropsASlowSubscriber(t *testing.T) {
+func TestServerFansOutAndDropsASlowSubscriber(t *testing.T) {
+	server := New(context.Background(), nil)
+
 	first := &stubSubscriber{}
 	second := &stubSubscriber{}
-	h := newHub(nil)
-	h.add(first)
-	h.add(second)
+	server.add(first)
+	server.add(second)
 
-	h.broadcast([]event{modifiedEvent(Tenant{Name: "one"})})
+	server.broadcast(modifiedEvent(model.Tenant{Name: "one"}))
 	assert.Len(t, first.events(), 1)
 	assert.Len(t, second.events(), 1)
 
 	second.full = true
-	h.broadcast([]event{modifiedEvent(Tenant{Name: "two"})})
+	server.broadcast(modifiedEvent(model.Tenant{Name: "two"}))
 
 	assert.True(t, second.isClosed(), "a subscriber that cannot take the event is dropped")
 	assert.Len(t, first.events(), 2, "the other subscriber keeps receiving")
-	assert.Len(t, h.sessions, 1)
+	assert.Len(t, server.sessions, 1)
+}
+
+func TestServerClosesEverySessionWhenTheContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	server := New(ctx, nil)
+
+	subscriber := &stubSubscriber{}
+	server.add(subscriber)
+
+	cancel()
+
+	require.Eventually(t, func() bool {
+		return subscriber.isClosed()
+	}, 2*time.Second, 10*time.Millisecond, "the sessions are closed so the clients reconnect elsewhere")
 }
 
 type stubSubscriber struct {

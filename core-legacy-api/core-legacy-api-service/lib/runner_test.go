@@ -9,7 +9,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/health"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,7 +67,10 @@ func TestProbeEndpoints(t *testing.T) {
 // its own "nothing there" response rather than a router 404, which is what a missing route would produce.
 func TestRegisterTenantEndpoints(t *testing.T) {
 	app := fiber.New()
-	registerTenantEndpoints(app, tenant.NewStore())
+	watchHandler := func(c fiber.Ctx) error {
+		return c.SendStatus(http.StatusBadRequest)
+	}
+	registerTenantEndpoints(app, controller.New(store.New()), watchHandler)
 
 	cases := []struct {
 		name     string

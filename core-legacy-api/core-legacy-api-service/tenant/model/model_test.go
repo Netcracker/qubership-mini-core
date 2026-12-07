@@ -1,4 +1,4 @@
-package tenant
+package model
 
 import (
 	"encoding/json"
