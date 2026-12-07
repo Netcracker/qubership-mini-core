@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
@@ -85,8 +86,8 @@ func TestStartFollowsTheSnapshots(t *testing.T) {
 	assert.Equal(t, "only", tenants[0].Name)
 }
 
-func TestStartWithAnUnreadableFile(t *testing.T) {
-	snapshots := &fakeSnapshots{loadErr: errors.New("no such file")}
+func TestStartWithAFileThatIsNotMounted(t *testing.T) {
+	snapshots := &fakeSnapshots{loadErr: fs.ErrNotExist}
 	store := New(snapshots)
 
 	var told [][]*model.Tenant
@@ -94,12 +95,34 @@ func TestStartWithAnUnreadableFile(t *testing.T) {
 
 	store.Start(context.Background())
 
-	require.Len(t, told, 1, "an empty list is still handed over, so nobody waits for a file that is not there")
+	require.Len(t, told, 1, "an empty list is still handed over, so nobody waits for a file that is not mounted")
 	assert.Empty(t, told[0])
 	assert.Empty(t, store.List())
 }
 
-func TestStartWithAFileThatCannotBeWatched(t *testing.T) {
+func TestStartWithARealReadFailure(t *testing.T) {
+	snapshots := &fakeSnapshots{loadErr: fs.ErrPermission}
+	store := New(snapshots)
+
+	var told [][]*model.Tenant
+	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
+
+	store.Start(context.Background())
+
+	require.Len(t, told, 1)
+	assert.Empty(t, store.List(), "the store still starts, but the failure is reported as an error")
+}
+
+func TestStartWithADirectoryThatIsNotMounted(t *testing.T) {
+	snapshots := &fakeSnapshots{tenants: twoTenants, startErr: fs.ErrNotExist}
+	store := New(snapshots)
+
+	store.Start(context.Background())
+
+	assert.Len(t, store.List(), 2, "an unmounted directory is no reason to lose the list that was read")
+}
+
+func TestStartWithARealFollowFailure(t *testing.T) {
 	snapshots := &fakeSnapshots{tenants: twoTenants, startErr: errors.New("cannot watch")}
 	store := New(snapshots)
 
