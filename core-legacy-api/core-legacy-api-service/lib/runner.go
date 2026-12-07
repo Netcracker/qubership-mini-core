@@ -94,19 +94,27 @@ func RunService() {
 	registerProbeEndpoints(app, healthService, readinessService)
 
 	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		// The file is read before any route exists, so a client that connects right after startup is served the real
+		// tenant list instead of an empty one.
 		initial, err := source.Load(tenantFile)
 		if err != nil {
 			logger.Warnf("Starting with an empty tenant list, cannot load %s: %v", tenantFile, err)
-			initial = []model.Tenant{}
+			initial = []*model.Tenant{}
 		}
 
 		tenants := store.New()
 		tenants.Reload(initial)
 
-		stream := watch.New(ctx, initial)
+		stream := watch.New(initial)
 
+		// The sessions are closed before the server shuts down, so a client sees the close and reconnects instead of
+		// waiting on a socket that is about to be dropped.
+		shutdownHooks = append(shutdownHooks, stream.Close)
+
+		// Watch re-reads the file once, which also closes the gap between the load above and the directory watch being
+		// ready; that first list can be the one already loaded, and a repeated list announces nothing.
 		go func() {
-			for next := range source.Changes(ctx, tenantFile) {
+			for next := range source.Watch(ctx, tenantFile) {
 				tenants.Reload(next)
 				stream.Update(next)
 			}

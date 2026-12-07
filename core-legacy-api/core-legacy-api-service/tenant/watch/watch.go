@@ -1,7 +1,6 @@
 package watch
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -37,16 +36,16 @@ const (
 // event is one frame body on the tenant channel. It must stay one line of JSON: the clients keep only the last line of
 // a body.
 type event struct {
-	Type    string         `json:"type"`
-	Tenants []model.Tenant `json:"tenants"`
+	Type    string          `json:"type"`
+	Tenants []*model.Tenant `json:"tenants"`
 }
 
-func subscribedEvent(tenants []model.Tenant) event {
+func subscribedEvent(tenants []*model.Tenant) event {
 	return event{Type: typeSubscribed, Tenants: tenants}
 }
 
-func modifiedEvent(tenant model.Tenant) event {
-	return event{Type: typeModified, Tenants: []model.Tenant{tenant}}
+func modifiedEvent(tenant *model.Tenant) event {
+	return event{Type: typeModified, Tenants: []*model.Tenant{tenant}}
 }
 
 // eventBody renders an event as the single line the clients parse.
@@ -57,15 +56,15 @@ func eventBody(e event) ([]byte, error) {
 // changed returns the tenants a subscriber has to be told about: every tenant that appears for the first time and every
 // tenant whose name, domain name or namespace differs. Tenants are identified by their externalId; an entry without one
 // cannot be identified, so it is left out.
-func changed(previous, next []model.Tenant) []model.Tenant {
-	before := make(map[string]model.Tenant, len(previous))
+func changed(previous, next []*model.Tenant) []*model.Tenant {
+	before := make(map[string]*model.Tenant, len(previous))
 	for _, tenant := range previous {
 		if tenant.ExternalID != "" {
 			before[tenantKey(tenant)] = tenant
 		}
 	}
 
-	result := make([]model.Tenant, 0, len(next))
+	result := make([]*model.Tenant, 0, len(next))
 	for _, tenant := range next {
 		if tenant.ExternalID == "" {
 			continue
@@ -79,7 +78,7 @@ func changed(previous, next []model.Tenant) []model.Tenant {
 	return result
 }
 
-func tenantKey(tenant model.Tenant) string {
+func tenantKey(tenant *model.Tenant) string {
 	return strings.ToLower(tenant.ExternalID)
 }
 
@@ -90,34 +89,23 @@ type subscriber interface {
 }
 
 // Server serves the tenant change stream and keeps the sessions it opened. It is told about a new tenant list by Update
-// and announces the difference; it closes every session when the context it was created with is done.
+// and announces the difference; Close ends every session when the process stops.
 type Server struct {
-	ctx context.Context
-
 	mu       sync.Mutex
-	current  []model.Tenant
+	current  []*model.Tenant
 	sessions map[subscriber]struct{}
 }
 
 // New returns a stream serving initial as its first snapshot.
-func New(ctx context.Context, initial []model.Tenant) *Server {
-	server := &Server{
-		ctx:      ctx,
+func New(initial []*model.Tenant) *Server {
+	return &Server{
 		current:  clone(initial),
 		sessions: make(map[subscriber]struct{}),
 	}
-
-	go func() {
-		<-ctx.Done()
-		// Closing the sessions makes every client retry against another replica or the restarted pod.
-		server.closeAll()
-	}()
-
-	return server
 }
 
 // Update replaces the served tenant list and announces every tenant that appeared or changed to the open sessions.
-func (s *Server) Update(next []model.Tenant) {
+func (s *Server) Update(next []*model.Tenant) {
 	s.mu.Lock()
 	previous := s.current
 	s.current = clone(next)
@@ -128,7 +116,7 @@ func (s *Server) Update(next []model.Tenant) {
 	}
 }
 
-func (s *Server) snapshot() []model.Tenant {
+func (s *Server) snapshot() []*model.Tenant {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return clone(s.current)
@@ -147,7 +135,10 @@ func (s *Server) broadcast(e event) {
 	}
 }
 
-func (s *Server) closeAll() {
+// Close ends every session, so a client reconnects to another replica or to the restarted pod instead of waiting on a
+// socket that is about to go away. The owner calls it while shutting down; a session that has already ended is skipped
+// by its own close.
+func (s *Server) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -169,8 +160,8 @@ func (s *Server) remove(session subscriber) {
 	s.mu.Unlock()
 }
 
-func clone(tenants []model.Tenant) []model.Tenant {
-	result := make([]model.Tenant, len(tenants))
+func clone(tenants []*model.Tenant) []*model.Tenant {
+	result := make([]*model.Tenant, len(tenants))
 	copy(result, tenants)
 	return result
 }

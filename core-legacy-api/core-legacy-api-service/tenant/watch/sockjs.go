@@ -87,6 +87,14 @@ func (c *sockjsConn) heartbeat() error {
 	return c.writeMessage([]byte("h"))
 }
 
+// shutdown sends the WebSocket close frame, which is how a client learns the server is done with the session. SockJS has
+// no payload of its own for this, and no supported client treats a silent socket as a finished stream.
+func (c *sockjsConn) shutdown() error {
+	c.writeMutex.Lock()
+	defer c.writeMutex.Unlock()
+	return c.ws.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
+}
+
 func (c *sockjsConn) writeMessage(payload []byte) error {
 	c.writeMutex.Lock()
 	defer c.writeMutex.Unlock()

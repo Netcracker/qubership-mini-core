@@ -15,9 +15,9 @@ var logger = logging.GetLogger("tenant-controller")
 
 // TenantStore is what the handlers read from: the store of the current tenants, whichever one the caller wires.
 type TenantStore interface {
-	List() []model.Tenant
-	ByExternalID(id string) (model.Tenant, bool)
-	ByDNS(value string) (model.Tenant, bool)
+	List() []*model.Tenant
+	ByExternalID(id string) (*model.Tenant, bool)
+	ByDNS(value string) (*model.Tenant, bool)
 }
 
 // tenantNameNotFound is the body tenant-manager answers when its id matches no tenant.
