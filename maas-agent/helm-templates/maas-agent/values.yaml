@@ -21,3 +21,8 @@ CONSUL_URL: ''
 INTERNAL_SERVICE_NAME: "internal-gateway-service"
 SERVICE_MESH_TYPE: 'Core' # Options: Core, Istio
 M2M_AUTH_MODE: 'legacy' # Options: legacy, hybrid, k8s
+
+CONSUL_AUTH_MODE: ''
+CONSUL_AUTH_METHOD: ''
+CONSUL_AUTH_AUDIENCE: ''
+CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL: ''

@@ -94,6 +94,11 @@ spec:
         - name: topology
           configMap:
             name: topology
+{{- if include "coretpl.dbaasOperatorEnabled" $ }}
+        - name: postgres-operator-secret
+          secret:
+            secretName: '{{ .Values.SERVICE_NAME }}-postgresql-service-default-credentials'
+{{- end }}
       containers:
         - name: '{{ .Values.SERVICE_NAME }}'
           image: '{{ .Values.IMAGE_REPOSITORY }}:{{ .Values.TAG }}'
@@ -119,6 +124,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+{{- if include "coretpl.dbaasOperatorEnabled" $ }}
+            - name: MICROSERVICE_NAME
+              value: '{{ .Values.SERVICE_NAME }}'
+{{- end }}
             - name: MICROSERVICE_NAMESPACE
               valueFrom:
                 fieldRef:
@@ -147,10 +156,6 @@ spec:
               value: '{{ .Values.CLOUD_PROTOCOL }}'
             - name: CLOUD_PUBLIC_HOST
               value: '{{ .Values.CLOUD_PUBLIC_HOST }}'
-            - name: VAULT_INTEGRATION
-              value: '{{ .Values.VAULT_INTEGRATION }}'
-            - name: VAULT_ADDR
-              value: '{{ .Values.VAULT_ADDR }}'
             - name: COMPOSITE_PLATFORM
               value: '{{ not (empty (.Values.BASELINE_ORIGIN)) }}'
             - name: BASELINE_PROJ
@@ -163,6 +168,12 @@ spec:
             - name: CONSUL_URL
               value: '{{ .Values.CONSUL_URL }}'
                 {{ end }}
+            - name: CONSUL_AUTH_METHOD
+              value: '{{ .Values.CONSUL_AUTH_METHOD }}'
+            - name: CONSUL_AUTH_AUDIENCE
+              value: '{{ .Values.CONSUL_AUTH_AUDIENCE }}'
+            - name: CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL
+              value: '{{ .Values.CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL }}'
             - name: GATEWAY_SYSTEM_TYPE
               value: '{{ .Values.GATEWAY_SYSTEM_TYPE }}'
             - name: SERVICE_MESH_TYPE
@@ -217,6 +228,11 @@ spec:
             - name: topology
               mountPath: /etc/topology
               readOnly: true
+{{- if include "coretpl.dbaasOperatorEnabled" $ }}
+            - name: postgres-operator-secret
+              mountPath: /etc/secrets/dbaas-secrets/{{ .Values.SERVICE_NAME }}-postgresql-service-default-credentials
+              readOnly: true
+{{- end }}
           livenessProbe:
             httpGet:
               path: /health

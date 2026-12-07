@@ -4,3 +4,7 @@ description: A Helm chart for the facade-operator microservice
 name: facade-operator
 # The effective version will be computed during Helm generation
 version: 0.0.1
+dependencies:
+  - name: coretpl
+    version: "0.2.5"
+    repository: "https://netcracker.github.io/qubership-core-bootstrap/"

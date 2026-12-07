@@ -26,8 +26,6 @@
       "ARTIFACT_DESCRIPTOR_VERSION": "",
       "MONITORING_ENABLED": false,
       "CLOUD_TOPOLOGY_KEY": "kubernetes.io/hostname",
-      "VAULT_INTEGRATION": false,
-      "VAULT_ADDR": "",
       "CLOUD_PUBLIC_HOST": "",
       "TRACING_ENABLED": false,
       "TRACING_HOST": "nc-diagnostic-agent",
@@ -117,6 +115,27 @@
     }
   },
   "properties": {
+    "CONSUL_AUTH_METHOD": {
+      "$id": "#/properties/CONSUL_AUTH_METHOD",
+      "type": "string",
+      "title": "The CONSUL_AUTH_METHOD schema",
+      "description": "Name of the Consul auth method the projected Kubernetes token is presented to. Empty means the library default",
+      "envSpecific": true
+    },
+    "CONSUL_AUTH_AUDIENCE": {
+      "$id": "#/properties/CONSUL_AUTH_AUDIENCE",
+      "type": "string",
+      "title": "The CONSUL_AUTH_AUDIENCE schema",
+      "description": "Audience of the projected Kubernetes token the pod sends. Empty means the library default",
+      "envSpecific": true
+    },
+    "CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL": {
+      "$id": "#/properties/CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL",
+      "type": "string",
+      "title": "The CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL schema",
+      "description": "Lower bound on how often the m2m fallback retries the Kubernetes login. Empty means the library default",
+      "envSpecific": true
+    },
     "PAAS_PLATFORM": {
       "$id": "#/properties/PAAS_PLATFORM",
       "type": "string",
@@ -269,15 +288,6 @@
         "kubernetes.io/hostname"
       ]
     },
-    "VAULT_INTEGRATION": {
-      "$id": "#/properties/VAULT_INTEGRATION",
-      "$ref": "#/definitions/booleanOrString",
-      "description": "Is integration with Vault enabled.",
-      "examples": [
-        false
-      ],
-      "title": "The VAULT_INTEGRATION schema"
-    },
     "CLOUD_PUBLIC_HOST": {
       "$id": "#/properties/CLOUD_PUBLIC_HOST",
       "type": "string",
@@ -353,13 +363,6 @@
       "type": "string",
       "title": "The SERVICE_NAME schema",
       "description": "Name of a service.",
-      "internal": true
-    },
-    "VAULT_ADDR": {
-      "$id": "#/properties/VAULT_ADDR",
-      "type": "string",
-      "title": "The VAULT_ADDR schema",
-      "description": "Vault address",
       "internal": true
     },
     "CLOUD_TOPOLOGIES": {
@@ -769,8 +772,8 @@
       "$id": "#/properties/CONSUL_AUTH_MODE",
       "type": "string",
       "title": "The CONSUL_AUTH_MODE schema",
-      "description": "Consul libraries authentication mode. `legacy` - old Consul authentication using cloud-core IdP. `hybrid` - new Kubernetes authentication with fallback to legacy. `k8s` - new Kubernetes authentication using Kubernetes projected tokens.",
-      "enum": ["legacy", "hybrid", "k8s"],
+      "description": "Consul authentication mode. Empty inherits M2M_AUTH_MODE. `legacy` uses the existing Consul authentication flow, `hybrid` uses Kubernetes login with legacy fallback, and `k8s` uses projected Kubernetes tokens.",
+      "enum": ["", "legacy", "hybrid", "k8s"],
       "internal": true
     }
   },
