@@ -26,7 +26,16 @@ func TestLoad(t *testing.T) {
 
 func TestLoadMissingFile(t *testing.T) {
 	_, err := New(filepath.Join(t.TempDir(), "absent.json")).Load()
-	assert.Error(t, err)
+
+	require.Error(t, err)
+	assert.True(t, missing(err), "a tenants file that is not mounted is a normal state")
+}
+
+func TestLoadReportsARealReadFailure(t *testing.T) {
+	_, err := New(t.TempDir()).Load() // a directory, not a file
+
+	require.Error(t, err)
+	assert.False(t, missing(err), "a failure that is not about a missing file is a real problem")
 }
 
 func TestParse(t *testing.T) {
@@ -135,12 +144,34 @@ func TestStartDeliversNothingForABrokenFile(t *testing.T) {
 	}
 }
 
-func TestStartReturnsAnErrorWhenTheDirectoryCannotBeWatched(t *testing.T) {
+func TestStartReportsAMissingDirectoryAsNotMounted(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "absent-dir", "tenants.json")
 
 	err := New(path).Start(context.Background(), func([]*model.Tenant) {})
 
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.True(t, missing(err), "a tenants directory that is not mounted is a normal state")
+}
+
+func TestStartKeepsTheLastListWhenTheFileIsRemoved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	writeFile(t, path, twoTenants)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	delivered := make(chan []*model.Tenant, 8)
+	require.NoError(t, New(path).Start(ctx, func(tenants []*model.Tenant) { delivered <- tenants }))
+	require.Len(t, receive(t, delivered), 2)
+
+	// An unmounted file is not a failure: the list that was served stays as it is.
+	require.NoError(t, os.Remove(path))
+
+	select {
+	case tenants := <-delivered:
+		t.Fatalf("a file that is gone must not hand over a list, got %v", tenants)
+	case <-time.After(300 * time.Millisecond):
+	}
 }
 
 func TestStartStopsOnCancellation(t *testing.T) {

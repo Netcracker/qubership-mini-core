@@ -3,6 +3,8 @@ package watcher
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -36,6 +38,9 @@ func New(path string) *Watcher {
 
 // Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
 // checked, filtered or reordered. The tenants are immutable once returned.
+//
+// A file that is not there reports fs.ErrNotExist: for a deployment that does not mount the tenants ConfigMap that is a
+// normal state, not a failure. Every other error, a permission problem or a body that is not valid JSON, is a real one.
 func (w *Watcher) Load() ([]*model.Tenant, error) {
 	data, err := os.ReadFile(w.path)
 	if err != nil {
@@ -46,6 +51,8 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 
 // Start follows the file and calls receive with the whole tenant list on every change, until ctx is cancelled. It
 // returns once the directory is being watched; an error means watching could not be set up and no change will be seen.
+// An error that reports fs.ErrNotExist only says the directory is not there, which is the normal state of a deployment
+// that does not mount the tenants ConfigMap.
 //
 // It reads the file once before waiting for changes, so a write that lands between the caller's own Load and the
 // directory watch being ready is still seen; that first list may be identical to what the caller loaded.
@@ -95,16 +102,28 @@ func (w *Watcher) Start(ctx context.Context, receive func([]*model.Tenant)) erro
 	return nil
 }
 
-// emit reads the file and hands the whole list to receive.
+// emit reads the file and hands the whole list to receive. A file that is not there hands nothing over and says so only
+// at debug level: while the ConfigMap is replaced the file can vanish for a moment, and the previous list keeps being
+// served. Any other read failure is reported as an error.
 func (w *Watcher) emit(ctx context.Context, receive func([]*model.Tenant)) {
 	tenants, err := w.Load()
-	if err != nil {
-		logger.Warnf("Keeping the previous tenant list, cannot reload %s: %v", w.path, err)
+	switch {
+	case missing(err):
+		logger.Debugf("The tenants file %s is not there, keeping the previous tenant list", w.path)
+		return
+	case err != nil:
+		logger.Errorf("Cannot read %s, keeping the previous tenant list: %v", w.path, err)
 		return
 	}
 
 	logger.InfoC(ctx, "Tenant list reloaded: %d tenants", len(tenants))
 	receive(tenants)
+}
+
+// missing reports whether err only says the tenants file is not there, which is the normal state of a deployment that
+// does not mount the ConfigMap. Anything else, a permission problem for instance, is a real failure.
+func missing(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func parse(data []byte) ([]*model.Tenant, error) {
