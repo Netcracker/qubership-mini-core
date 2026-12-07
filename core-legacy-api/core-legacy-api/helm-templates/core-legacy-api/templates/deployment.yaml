@@ -65,7 +65,7 @@ spec:
         - name: client-credentials
           secret:
             secretName: '{{ .Values.SERVICE_NAME }}-client-credentials'
-{{ if .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}
+{{ if and .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED (eq .Values.PAAS_PLATFORM "KUBERNETES") }}
         - name: tmp
           emptyDir: { }
         - name: sslcerts
@@ -110,7 +110,7 @@ spec:
             - name: client-credentials
               mountPath: '/etc/secret'
               readOnly: true
-{{ if .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}
+{{ if and .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED (eq .Values.PAAS_PLATFORM "KUBERNETES") }}
             - name: tmp
               mountPath: /tmp
             - name: sslcerts
@@ -155,8 +155,8 @@ spec:
               value: '{{ .Values.TRACING_ENABLED }}'
             - name: TRACING_HOST
               value: '{{ .Values.TRACING_HOST }}'
-            - name: TRACING_SAMPLER_PROBABILISTIC
-              value: '{{ .Values.TRACING_SAMPLER_PROBABILISTIC }}'
+            - name: TRACING_SAMPLER_RATELIMITING
+              value: '{{ .Values.TRACING_SAMPLER_RATELIMITING }}'
             - name: LOG_LEVEL
               value: '{{ .Values.LOG_LEVEL }}'
             - name: ALLOWED_HEADERS
@@ -212,7 +212,7 @@ spec:
             timeoutSeconds: {{ ternary 5 .Values.PROBE_READINESS_TIMEOUT_SECONDS (lt (int .Values.PROBE_READINESS_TIMEOUT_SECONDS) 0) }}
             periodSeconds: {{ ternary 10 .Values.PROBE_READINESS_PERIOD_SECONDS (lt (int .Values.PROBE_READINESS_PERIOD_SECONDS) 0) }}
             successThreshold: {{ ternary 1 .Values.PROBE_READINESS_SUCCESS_THRESHOLD (lt (int .Values.PROBE_READINESS_SUCCESS_THRESHOLD) 0) }}
-            failureThreshold: {{ ternary 20 .Values.PROBE_READINESS_FAILURE_THRESHOLD (lt (int .Values.PROBE_READINESS_FAILURE_THRESHOLD) 0) }}
+            failureThreshold: {{ ternary 3 .Values.PROBE_READINESS_FAILURE_THRESHOLD (lt (int .Values.PROBE_READINESS_FAILURE_THRESHOLD) 0) }}
           startupProbe:
             httpGet:
               path: /health
@@ -228,7 +228,7 @@ spec:
             runAsUser: 10001
             runAsGroup: 10001
 {{ end }}
-            readOnlyRootFilesystem: {{ .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED }}
+            readOnlyRootFilesystem: {{ and .Values.READONLY_CONTAINER_FILE_SYSTEM_ENABLED (eq .Values.PAAS_PLATFORM "KUBERNETES") }}
             runAsNonRoot: true
             seccompProfile:
               type: RuntimeDefault

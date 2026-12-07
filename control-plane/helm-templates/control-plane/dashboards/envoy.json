@@ -727,6 +727,9 @@
               "options": {
                 "2147483647": {
                   "text": "N/A"
+                },
+                "4294967295": {
+                  "text": "N/A"
                 }
               },
               "type": "value"
@@ -1625,6 +1628,175 @@
       "type": "timeseries"
     },
     {
+      "datasource": "$datasource",
+      "description": "Expiration dates reported by Envoy for the selected gateway pods.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gateway pod"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Upstream cluster"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 360
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Expires"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss Z"
+              },
+              {
+                "id": "custom.width",
+                "value": 215
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Days left"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 104
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#bf1b00",
+                      "value": null
+                    },
+                    {
+                      "color": "#f2cc0c",
+                      "value": 0
+                    },
+                    {
+                      "color": "#629e51",
+                      "value": 30
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic",
+                  "applyToRow": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "id": 151,
+      "options": {
+        "cellHeight": "auto",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Expires",
+            "desc": false
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "min by (pod, envoy_cluster_name, envoy_tls_certificate) (envoy_cluster_ssl_certificate_expiration_unix_time_seconds{namespace=\"$namespace\", container=\"$service_name\", pod=~\"${pod_name:regex}\"} < 253402300800) * 1000",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "expr": "floor((min by (pod, envoy_cluster_name, envoy_tls_certificate) (envoy_cluster_ssl_certificate_expiration_unix_time_seconds{namespace=\"$namespace\", container=\"$service_name\", pod=~\"${pod_name:regex}\"} < 253402300800) - time()) / 86400)",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "B"
+        }
+      ],
+      "title": "Envoy upstream TLS certificate expiration",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "envoy_tls_certificate": true
+            },
+            "indexByName": {
+              "pod": 0,
+              "envoy_cluster_name": 1,
+              "Value #A": 2,
+              "Value #B": 3
+            },
+            "renameByName": {
+              "pod": "Gateway pod",
+              "envoy_cluster_name": "Upstream cluster",
+              "Value #A": "Expires",
+              "Value #B": "Days left"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
       "collapsed": false,
       "datasource": {
         "type": "prometheus",
@@ -1634,7 +1806,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 19
+        "y": 27
       },
       "id": 26,
       "panels": [],
@@ -1756,7 +1928,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 28
       },
       "id": 78,
       "interval": "$inter",
@@ -1908,7 +2080,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 55
+        "y": 63
       },
       "id": 81,
       "interval": "$inter",
@@ -2059,7 +2231,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 90
+        "y": 98
       },
       "id": 85,
       "interval": "$inter",
@@ -2210,7 +2382,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 125
+        "y": 133
       },
       "id": 80,
       "interval": "$inter",
@@ -2361,7 +2533,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 160
+        "y": 168
       },
       "id": 82,
       "interval": "$inter",
@@ -2512,7 +2684,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 195
+        "y": 203
       },
       "id": 84,
       "interval": "$inter",
@@ -2568,7 +2740,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 230
+        "y": 238
       },
       "id": 129,
       "panels": [],
@@ -2721,7 +2893,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 231
+        "y": 239
       },
       "id": 127,
       "interval": "$inter",
@@ -2903,7 +3075,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 266
+        "y": 274
       },
       "id": 131,
       "interval": "$inter",
@@ -3085,7 +3257,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 301
+        "y": 309
       },
       "id": 132,
       "interval": "$inter",
@@ -3267,7 +3439,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 336
+        "y": 344
       },
       "id": 134,
       "interval": "$inter",
@@ -3449,7 +3621,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 371
+        "y": 379
       },
       "id": 133,
       "interval": "$inter",
@@ -3631,7 +3803,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 406
+        "y": 414
       },
       "id": 136,
       "interval": "$inter",
@@ -3813,7 +3985,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 441
+        "y": 449
       },
       "id": 130,
       "interval": "$inter",
@@ -3995,7 +4167,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 476
+        "y": 484
       },
       "id": 135,
       "interval": "$inter",
@@ -4177,7 +4349,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 511
+        "y": 519
       },
       "id": 137,
       "interval": "$inter",
@@ -4359,7 +4531,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 546
+        "y": 554
       },
       "id": 138,
       "interval": "$inter",
@@ -4414,7 +4586,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 581
+        "y": 589
       },
       "id": 94,
       "panels": [],
@@ -4537,7 +4709,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 582
+        "y": 590
       },
       "id": 14,
       "interval": "$inter",
@@ -4691,7 +4863,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 617
+        "y": 625
       },
       "id": 2,
       "interval": "$inter",
@@ -4804,7 +4976,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 652
+        "y": 660
       },
       "id": 60,
       "interval": "$inter",
@@ -4958,7 +5130,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 687
+        "y": 695
       },
       "id": 97,
       "interval": "$inter",
@@ -5111,7 +5283,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 722
+        "y": 730
       },
       "id": 98,
       "interval": "$inter",
@@ -5167,7 +5339,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 757
+        "y": 765
       },
       "id": 24,
       "panels": [],
@@ -5288,7 +5460,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 758
+        "y": 766
       },
       "id": 9,
       "interval": "$inter",
@@ -5440,7 +5612,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 793
+        "y": 801
       },
       "id": 3,
       "interval": "$inter",
@@ -5592,7 +5764,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 828
+        "y": 836
       },
       "id": 62,
       "interval": "$inter",
@@ -5647,7 +5819,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 863
+        "y": 871
       },
       "id": 42,
       "panels": [],
@@ -5727,7 +5899,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 864
+        "y": 872
       },
       "id": 99,
       "interval": "$inter",
@@ -5856,7 +6028,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 899
+        "y": 907
       },
       "id": 100,
       "interval": "$inter",
@@ -5985,7 +6157,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 934
+        "y": 942
       },
       "id": 105,
       "interval": "$inter",
@@ -6114,7 +6286,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 969
+        "y": 977
       },
       "id": 106,
       "interval": "$inter",
@@ -6189,7 +6361,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 1004
+        "y": 1012
       },
       "id": 140,
       "panels": [],
@@ -6342,7 +6514,7 @@
         "h": 5,
         "w": 24,
         "x": 0,
-        "y": 1005
+        "y": 1013
       },
       "id": 141,
       "interval": "$inter",
@@ -6523,7 +6695,7 @@
         "h": 5,
         "w": 24,
         "x": 0,
-        "y": 1030
+        "y": 1038
       },
       "id": 143,
       "interval": "$inter",
@@ -6704,7 +6876,7 @@
         "h": 5,
         "w": 24,
         "x": 0,
-        "y": 1055
+        "y": 1063
       },
       "id": 142,
       "interval": "$inter",
@@ -6885,7 +7057,7 @@
         "h": 5,
         "w": 24,
         "x": 0,
-        "y": 1080
+        "y": 1088
       },
       "id": 144,
       "interval": "$inter",
@@ -6940,7 +7112,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 1105
+        "y": 1113
       },
       "id": 103,
       "panels": [],
@@ -7063,7 +7235,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1106
+        "y": 1114
       },
       "id": 107,
       "interval": "$inter",
@@ -7216,7 +7388,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1136
+        "y": 1144
       },
       "id": 108,
       "interval": "$inter",
@@ -7369,7 +7541,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1166
+        "y": 1174
       },
       "id": 109,
       "interval": "$inter",
@@ -7522,7 +7694,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1196
+        "y": 1204
       },
       "id": 110,
       "interval": "$inter",
@@ -7578,7 +7750,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 1226
+        "y": 1234
       },
       "id": 112,
       "panels": [],
@@ -7660,7 +7832,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1227
+        "y": 1235
       },
       "id": 115,
       "interval": "$inter",
@@ -7813,7 +7985,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1257
+        "y": 1265
       },
       "id": 124,
       "interval": "$inter",
@@ -7966,7 +8138,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1287
+        "y": 1295
       },
       "id": 149,
       "interval": "$inter",
@@ -8119,7 +8291,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1317
+        "y": 1325
       },
       "id": 150,
       "interval": "$inter",
@@ -8175,7 +8347,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 1347
+        "y": 1355
       },
       "id": 114,
       "panels": [],
@@ -8298,7 +8470,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1348
+        "y": 1356
       },
       "id": 119,
       "interval": "$inter",
@@ -8451,7 +8623,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1378
+        "y": 1386
       },
       "id": 125,
       "interval": "$inter",
@@ -8604,7 +8776,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1408
+        "y": 1416
       },
       "id": 121,
       "interval": "$inter",
@@ -8757,7 +8929,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1438
+        "y": 1446
       },
       "id": 122,
       "interval": "$inter",
@@ -8813,7 +8985,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 1468
+        "y": 1476
       },
       "id": 89,
       "panels": [],
@@ -8935,7 +9107,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1469
+        "y": 1477
       },
       "id": 91,
       "interval": "$inter",
@@ -9087,7 +9259,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1499
+        "y": 1507
       },
       "id": 87,
       "interval": "$inter",
@@ -9239,7 +9411,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1529
+        "y": 1537
       },
       "id": 90,
       "interval": "$inter",
@@ -9391,7 +9563,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1559
+        "y": 1567
       },
       "id": 92,
       "interval": "$inter",
@@ -9543,7 +9715,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 1589
+        "y": 1597
       },
       "id": 95,
       "interval": "$inter",
@@ -9815,4 +9987,3 @@
   "version": 4,
   "weekStart": ""
 }
-

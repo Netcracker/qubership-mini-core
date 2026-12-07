@@ -94,6 +94,12 @@ spec:
         - name: topology
           configMap:
             name: topology
+{{- if include "coretpl.dbaasOperatorEnabled" $ }}
+        - name: postgres-operator-secret
+          secret:
+            secretName: '{{ .Values.SERVICE_NAME }}-postgresql-service-default-credentials'
+{{- end }}
+{{- if not (include "coretpl.dbaasOperatorEnabled" $) }}
         - name: pod-secrets
           projected:
             defaultMode: 288
@@ -117,6 +123,7 @@ spec:
                   items:
                     - key: tls
                       path: pg_tls
+{{- end }}
       containers:
         - name: '{{ .Values.SERVICE_NAME }}'
           image: '{{ .Values.IMAGE_REPOSITORY }}:{{ .Values.TAG }}'
@@ -149,9 +156,16 @@ spec:
             - name: topology
               mountPath: /etc/topology
               readOnly: true
+{{- if not (include "coretpl.dbaasOperatorEnabled" $) }}
             - name: pod-secrets
               mountPath: /etc/secrets/pod-secrets
               readOnly: true
+{{- end }}
+{{- if include "coretpl.dbaasOperatorEnabled" $ }}
+            - name: postgres-operator-secret
+              mountPath: /etc/secrets/dbaas-secrets/{{ .Values.SERVICE_NAME }}-postgresql-service-default-credentials
+              readOnly: true
+{{- end }}
           args:
             - /app/control-plane
           ports:
@@ -165,6 +179,10 @@ spec:
               containerPort: 15010
               protocol: TCP
           env:
+{{- if include "coretpl.dbaasOperatorEnabled" $ }}
+            - name: DBAAS_OPERATOR_ENABLED
+              value: "true"
+{{- end }}
             - name: API_DBAAS_ADDRESS
               value: '{{ .Values.API_DBAAS_ADDRESS }}'
             - name: M2M_AUTH_MODE
@@ -198,6 +216,8 @@ spec:
               value: '{{ .Values.GATEWAYS_ALLOWED_HEADERS }}'
             - name: GATEWAYS_ACCESS_CONTROL_MAX_AGE
               value: '{{ .Values.GATEWAYS_ACCESS_CONTROL_MAX_AGE }}'
+            - name: MAX_REQUEST_HEADERS_KB
+              value: '{{ .Values.MAX_REQUEST_HEADERS_KB }}'
             - name: ENVOY_PROXY_ROUTES_TIMEOUT
               value: '{{ .Values.TIMEOUT }}'
             - name: ENVOY_PROXY_COMPRESSION_ENABLED
@@ -236,10 +256,6 @@ spec:
               value: '{{ .Values.PUBLIC_GATEWAY_ROUTE_HOST }}'
             - name: PRIVATE_GATEWAY_ROUTE_HOST
               value: '{{ .Values.PRIVATE_GATEWAY_ROUTE_HOST }}'
-            - name: VAULT_INTEGRATION
-              value: '{{ .Values.VAULT_INTEGRATION }}'
-            - name: VAULT_ADDR
-              value: '{{ .Values.VAULT_ADDR }}'
             - name: CLOUD_PUBLIC_HOST
               value: '{{ .Values.CLOUD_PUBLIC_HOST }}'
             - name: BASELINE_PROJ
@@ -266,6 +282,14 @@ spec:
             - name: CONSUL_URL
               value: '{{ .Values.CONSUL_URL }}'
                 {{ end }}
+            - name: CONSUL_AUTH_MODE
+              value: '{{ .Values.CONSUL_AUTH_MODE }}'
+            - name: CONSUL_AUTH_METHOD
+              value: '{{ .Values.CONSUL_AUTH_METHOD }}'
+            - name: CONSUL_AUTH_AUDIENCE
+              value: '{{ .Values.CONSUL_AUTH_AUDIENCE }}'
+            - name: CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL
+              value: '{{ .Values.CONSUL_AUTH_FALLBACK_RECHECK_INTERVAL }}'
             - name: SNI_PROPAGATION_ENABLED
               value: '{{ .Values.SNI_PROPAGATION_ENABLED }}'
             {{- if .Values.EGRESS_RESPONSE_HEADERS_TO_REMOVE }}
