@@ -1,4 +1,4 @@
-package store
+package tenantservice
 
 import (
 	"context"
@@ -262,7 +262,7 @@ func TestByDNSPrefersTheNameOverTheDomainName(t *testing.T) {
 	assert.Equal(t, "a", tenant.ExternalID, "a name match wins even when a later entry carries the value as a domainName")
 }
 
-func TestLastEntryWinsForADuplicateKey(t *testing.T) {
+func TestFirstEntryWinsForADuplicateKey(t *testing.T) {
 	store := newStore(
 		&model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first"},
 		&model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "second"},
@@ -270,5 +270,5 @@ func TestLastEntryWinsForADuplicateKey(t *testing.T) {
 
 	tenant, found := store.ByExternalID("38dd47ab-487f-4521-b74f-795fc41d5de0")
 	require.True(t, found)
-	assert.Equal(t, "second", tenant.Name)
+	assert.Equal(t, "first", tenant.Name)
 }

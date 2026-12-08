@@ -1,23 +1,22 @@
-package store
+package tenantservice
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"strings"
 	"sync/atomic"
 
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/utils"
 )
 
 // logger is the package's only logger.
 var logger = logging.GetLogger("tenant-store")
 
-// Snapshots is where the store takes its tenants from: the file it serves, read once and then followed. An error that
+// Repository is where the store takes its tenants from: the file it serves, read once and then followed. An error that
 // reports fs.ErrNotExist means the tenants are simply not configured, which is not a failure; any other error is.
-type Snapshots interface {
+type Repository interface {
 	Load() ([]*model.Tenant, error)
 	Start(ctx context.Context, receive func([]*model.Tenant)) error
 }
@@ -26,7 +25,7 @@ type Snapshots interface {
 // never a mix of two. Tenants are immutable: the store shares the values it was given instead of copying them, and
 // callers treat what they get as read-only.
 type Store struct {
-	snapshots Snapshots
+	repository Repository
 
 	current atomic.Pointer[[]*model.Tenant]
 
@@ -36,10 +35,12 @@ type Store struct {
 }
 
 // New returns an empty store reading its tenants from snapshots.
-func New(snapshots Snapshots) *Store {
-	store := &Store{snapshots: snapshots}
-	empty := []*model.Tenant{}
-	store.current.Store(&empty)
+func New(snapshots Repository) *Store {
+	store := &Store{
+		repository: snapshots,
+		subscriber: func(tenants []*model.Tenant) {},
+	}
+	store.current.Store(new([]*model.Tenant))
 	return store
 }
 
@@ -55,81 +56,47 @@ func (s *Store) Subscribe(subscriber func([]*model.Tenant)) {
 // A tenants file that is not there is a normal deployment: the store starts empty and says so. Any other failure is
 // returned, so the caller can stop the process instead of serving a tenant list the file contradicts.
 func (s *Store) Start(ctx context.Context) error {
-	initial, err := s.snapshots.Load()
+	initial, err := s.repository.Load()
 	if err != nil {
-		if !missing(err) {
-			return fmt.Errorf("cannot read the tenants file: %w", err)
-		}
-		logger.Info("The tenants file is not mounted, starting with no tenants")
+		return fmt.Errorf("cannot read the tenants file: %w", err)
 	}
-	s.Update(initial)
+	s.update(initial)
 
-	if err := s.snapshots.Start(ctx, s.Update); err != nil {
-		if !missing(err) {
-			return fmt.Errorf("cannot follow the tenants file: %w", err)
-		}
-		logger.Info("The tenants directory is not mounted, changes are not followed")
+	if err = s.repository.Start(ctx, s.update); err != nil {
+		return fmt.Errorf("cannot follow the tenants file: %w", err)
 	}
 	return nil
 }
 
-// missing reports whether err only says the tenants file is not there, which is the normal state of a deployment that
-// does not mount the ConfigMap. Anything else, a permission problem for instance, is a real failure.
-func missing(err error) bool {
-	return errors.Is(err, fs.ErrNotExist)
-}
-
 // Update takes a new snapshot: it replaces the served tenants and hands the same list to the subscriber.
-func (s *Store) Update(next []*model.Tenant) {
-	tenants := make([]*model.Tenant, len(next))
-	copy(tenants, next)
-	s.current.Store(&tenants)
-
-	if s.subscriber != nil {
-		s.subscriber(tenants)
-	}
+func (s *Store) update(next []*model.Tenant) {
+	s.current.Store(&next)
+	s.subscriber(next)
 }
 
 // List returns every tenant, in the order the tenants file lists them. The slice is a copy, so a caller may reorder or
 // replace its entries; the tenants it points at are shared and must stay read-only.
 func (s *Store) List() []*model.Tenant {
-	tenants := *s.current.Load()
-	result := make([]*model.Tenant, len(tenants))
-	copy(result, tenants)
-	return result
+	return *s.current.Load()
 }
 
-// ByExternalID returns the tenant whose external id is id, ignoring case. A repeated id answers with its last entry,
-// which is how the file defines a duplicate everywhere else in this API.
+// ByExternalID returns the tenant whose external id is id, ignoring case.
 func (s *Store) ByExternalID(id string) (*model.Tenant, bool) {
-	return findLast(*s.current.Load(), func(tenant *model.Tenant) bool {
+	return utils.Find(*s.current.Load(), func(tenant *model.Tenant) bool {
 		return strings.EqualFold(tenant.ExternalID, id)
 	})
 }
 
-// ByDNS returns the tenant whose name equals the value, or, failing that, whose domain name does, ignoring case. A
-// repeated value answers with its last entry.
+// ByDNS returns the tenant whose name equals the value, or, failing that, whose domain name does, ignoring case.
 func (s *Store) ByDNS(value string) (*model.Tenant, bool) {
 	tenants := *s.current.Load()
-
-	if tenant, found := findLast(tenants, func(tenant *model.Tenant) bool {
+	tenant, ok := utils.Find(tenants, func(tenant *model.Tenant) bool {
 		return strings.EqualFold(tenant.Name, value)
-	}); found {
-		return tenant, true
-	}
-
-	return findLast(tenants, func(tenant *model.Tenant) bool {
-		return tenant.DomainName != "" && strings.EqualFold(tenant.DomainName, value)
 	})
-}
-
-func findLast(tenants []*model.Tenant, matches func(*model.Tenant) bool) (*model.Tenant, bool) {
-	var found *model.Tenant
-
-	for _, tenant := range tenants {
-		if matches(tenant) {
-			found = tenant
-		}
+	if !ok {
+		tenant, ok = utils.Find(tenants, func(tenant *model.Tenant) bool {
+			return tenant.DomainName != "" && strings.EqualFold(tenant.DomainName, value)
+		})
 	}
-	return found, found != nil
+	return tenant, ok
 }

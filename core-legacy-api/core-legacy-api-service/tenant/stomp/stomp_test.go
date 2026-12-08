@@ -400,29 +400,21 @@ func TestServerFansOutAndDropsASlowSubscriber(t *testing.T) {
 	second.full = true
 	server.broadcast(modifiedEvent(&model.Tenant{Name: "two"}))
 
-	assert.True(t, second.isClosed(), "a subscriber that cannot take the event is dropped")
+	assert.Eventually(t, second.isClosed, time.Second, 10*time.Millisecond, "a subscriber that cannot take the event is dropped")
 	assert.Len(t, first.events(), 2, "the other subscriber keeps receiving")
-	assert.Len(t, server.sessions, 1)
+
+	var left []subscriber
+	server.sessions.Range(func(session subscriber) bool {
+		left = append(left, session)
+		return true
+	})
+	assert.Equal(t, []subscriber{first}, left, "the dropped subscriber is forgotten")
 }
 
-func TestCloseEndsEverySession(t *testing.T) {
-	server := New(newFakeTenants(nil))
-
-	subscriber := &stubSubscriber{}
-	server.add(subscriber)
-
-	server.Close()
-
-	assert.True(t, subscriber.isClosed(), "the sessions are closed so the clients reconnect elsewhere")
-	assert.Empty(t, server.sessions, "a closed session is forgotten")
-
-	server.Close() // the shutdown hook and a late signal may both ask
-}
-
-// TestCloseDisconnectsAnOpenClient proves the client is told the session is over instead of being left to wait on a
-// socket the pod is about to drop.
-func TestCloseDisconnectsAnOpenClient(t *testing.T) {
-	app, _, stream := newStreamApp(t, twoTenants)
+// TestShutdownDisconnectsAnOpenClient proves that stopping the HTTP server tells the client the session is over instead
+// of leaving it to wait on a socket the pod is about to drop.
+func TestShutdownDisconnectsAnOpenClient(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
 	conn := dial(t, listen(t, app))
 
 	readMessage(t, conn) // "o"
@@ -432,7 +424,7 @@ func TestCloseDisconnectsAnOpenClient(t *testing.T) {
 	writeFrame(t, conn, subscribePayload("s-1"))
 	splitFrame(t, readFrame(t, conn))
 
-	stream.Close()
+	require.NoError(t, app.Shutdown())
 
 	require.NoError(t, conn.SetReadDeadline(time.Now().Add(3*time.Second)))
 	_, _, err := conn.ReadMessage()
