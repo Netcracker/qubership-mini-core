@@ -30,13 +30,9 @@ import (
 const tenantFile = "/etc/tenants/tenants.json"
 
 var (
-	ctx, globalCancel = context.WithCancel(
-		context.WithValue(
-			context.Background(), "requestId", "",
-		),
-	)
-	logger        = logging.GetLogger("Server")
-	shutdownHooks []func()
+	ctx, globalCancel = context.WithCancel(context.Background())
+	logger            = logging.GetLogger("Server")
+	shutdownHooks     []func()
 )
 
 func RunService() {
