@@ -9,3 +9,6 @@ http:
     bind: ":8080"
 
 baseline.fetch.properties: tenant.default.id,bss.tenant.default-id
+
+# Where the chart mounts the tenants ConfigMap. Read only with declarative.tenant.enabled.
+declarative.tenant.file: /etc/tenants/tenants.json

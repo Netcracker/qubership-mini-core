@@ -170,8 +170,8 @@ this chart: the deployment that owns the tenant list creates it, with the tenant
 other keys it needs. The volume is `optional: true`, so a deployment that creates no ConfigMap still starts, with an
 empty tenant list.
 
-The service reads `/etc/tenants/tenants.json`. The path is fixed in the code; the chart sets no value for it and there
-is no property to override.
+The service reads the file named by the `declarative.tenant.file` property, `/etc/tenants/tenants.json` in
+`application.yaml`, which is where the chart mounts it. The chart sets no value for it.
 
 ### Declarative tenant mode
 

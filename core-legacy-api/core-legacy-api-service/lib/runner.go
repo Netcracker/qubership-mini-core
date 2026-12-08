@@ -26,9 +26,6 @@ import (
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
 
-// tenantFile is where the chart mounts the tenants ConfigMap.
-const tenantFile = "/etc/tenants/tenants.json"
-
 var (
 	ctx, globalCancel = context.WithCancel(context.Background())
 	logger            = logging.GetLogger("Server")
@@ -41,8 +38,6 @@ func RunService() {
 	sources := configloader.BasePropertySources()
 	sources = podsecrets.AddPodSecretsPropertySource(sources)
 	configloader.InitWithSourcesArray(append(sources, consulPS))
-
-	consul.StartWatchingForPropertiesWithRetry(ctx, consulPS, func(event interface{}, err error) {})
 
 	consulService, err := config.InitConsulConfiguration(ctx)
 	if err != nil {
@@ -66,30 +61,20 @@ func RunService() {
 	}).
 		WithPrometheus("/prometheus").
 		WithTracer(tracing.NewZipkinTracer()).
-		WithApiVersion().
+		WithApiVersion(). // TODO implement this!
 		ProcessWithContext(ctx)
 
 	if err != nil {
 		logger.Errorf("Error while create app because: %s", err.Error())
 		panic(err)
 	}
-	app.Use(func(c fiber.Ctx) error {
-		requestHeaders := map[string]interface{}{}
-		for key, value := range c.Request().Header.All() {
-			requestHeaders[string(key)] = string(value)
-		}
-		var ctx = c.Context()
-		ctx = ctxmanager.InitContext(ctx, requestHeaders)
-
-		c.SetContext(ctx)
-		return c.Next()
-	})
 
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
 	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
-		tenantService := tenantservice.New(repository.New(tenantFile))
+		tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
+		tenantService := tenantservice.New(repository.New(tenantsFilepath))
 		stompServer := stomp.New(tenantService)
 
 		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
