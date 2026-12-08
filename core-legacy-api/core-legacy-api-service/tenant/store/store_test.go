@@ -58,7 +58,7 @@ func TestStartLoadsTheFileAndTellsTheSubscriber(t *testing.T) {
 	var told [][]*model.Tenant
 	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
 
-	store.Start(context.Background())
+	require.NoError(t, store.Start(context.Background()))
 
 	require.Len(t, told, 1, "the first list is handed over before Start returns")
 	assert.Len(t, told[0], 2)
@@ -75,7 +75,7 @@ func TestStartFollowsTheSnapshots(t *testing.T) {
 	var told [][]*model.Tenant
 	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
 
-	store.Start(context.Background())
+	require.NoError(t, store.Start(context.Background()))
 	require.NotNil(t, snapshots.receive, "the watcher is given the store's Update")
 
 	snapshots.receive([]*model.Tenant{{Name: "only"}})
@@ -93,7 +93,7 @@ func TestStartWithAFileThatIsNotMounted(t *testing.T) {
 	var told [][]*model.Tenant
 	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
 
-	store.Start(context.Background())
+	require.NoError(t, store.Start(context.Background()), "a file that is not mounted is not a failure")
 
 	require.Len(t, told, 1, "an empty list is still handed over, so nobody waits for a file that is not mounted")
 	assert.Empty(t, told[0])
@@ -107,28 +107,33 @@ func TestStartWithARealReadFailure(t *testing.T) {
 	var told [][]*model.Tenant
 	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
 
-	store.Start(context.Background())
+	err := store.Start(context.Background())
 
-	require.Len(t, told, 1)
-	assert.Empty(t, store.List(), "the store still starts, but the failure is reported as an error")
+	require.Error(t, err, "a read failure must reach the caller, which stops the process")
+	assert.ErrorIs(t, err, fs.ErrPermission)
+	assert.Empty(t, told, "nothing is published, so a broken list is never served")
+	assert.Empty(t, store.List())
 }
 
 func TestStartWithADirectoryThatIsNotMounted(t *testing.T) {
 	snapshots := &fakeSnapshots{tenants: twoTenants, startErr: fs.ErrNotExist}
 	store := New(snapshots)
 
-	store.Start(context.Background())
+	require.NoError(t, store.Start(context.Background()), "a directory that is not mounted is not a failure")
 
 	assert.Len(t, store.List(), 2, "an unmounted directory is no reason to lose the list that was read")
 }
 
 func TestStartWithARealFollowFailure(t *testing.T) {
-	snapshots := &fakeSnapshots{tenants: twoTenants, startErr: errors.New("cannot watch")}
+	cause := errors.New("cannot watch")
+	snapshots := &fakeSnapshots{tenants: twoTenants, startErr: cause}
 	store := New(snapshots)
 
-	store.Start(context.Background())
+	err := store.Start(context.Background())
 
-	assert.Len(t, store.List(), 2, "what was read is served even when no change can be followed")
+	require.Error(t, err, "a directory that cannot be watched must reach the caller")
+	assert.ErrorIs(t, err, cause)
+	assert.Len(t, store.List(), 2, "the list that was read is in place before the failure is reported")
 }
 
 func TestUpdateTellsTheSubscriber(t *testing.T) {

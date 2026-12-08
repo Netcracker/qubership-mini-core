@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"strings"
 	"sync/atomic"
@@ -51,28 +52,25 @@ func (s *Store) Subscribe(subscriber func([]*model.Tenant)) {
 // Start reads the tenants and follows the file, replacing the list and telling the subscriber about every snapshot. The
 // first list is in place before Start returns, so nothing has to wait for the file to be read later.
 //
-// A tenants file that is not there is a normal deployment: the store starts empty and says so at info level. Any other
-// read failure, and a file that cannot be followed, is a real problem and is logged as an error; the store keeps serving
-// whatever it last read.
-func (s *Store) Start(ctx context.Context) {
+// A tenants file that is not there is a normal deployment: the store starts empty and says so. Any other failure is
+// returned, so the caller can stop the process instead of serving a tenant list the file contradicts.
+func (s *Store) Start(ctx context.Context) error {
 	initial, err := s.snapshots.Load()
-	switch {
-	case missing(err):
+	if err != nil {
+		if !missing(err) {
+			return fmt.Errorf("cannot read the tenants file: %w", err)
+		}
 		logger.Info("The tenants file is not mounted, starting with no tenants")
-		initial = nil
-	case err != nil:
-		logger.Errorf("Cannot read the tenants file, starting with no tenants: %v", err)
-		initial = nil
 	}
 	s.Update(initial)
 
 	if err := s.snapshots.Start(ctx, s.Update); err != nil {
-		if missing(err) {
-			logger.Info("The tenants directory is not mounted, changes are not followed")
-			return
+		if !missing(err) {
+			return fmt.Errorf("cannot follow the tenants file: %w", err)
 		}
-		logger.Errorf("Cannot follow the tenants file, changes are picked up only on restart: %v", err)
+		logger.Info("The tenants directory is not mounted, changes are not followed")
 	}
+	return nil
 }
 
 // missing reports whether err only says the tenants file is not there, which is the normal state of a deployment that

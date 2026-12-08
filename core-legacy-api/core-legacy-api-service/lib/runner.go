@@ -98,8 +98,12 @@ func RunService() {
 
 		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
 		// client that connects right after startup is served real tenants, and every later snapshot travels from the
-		// watcher through the store into the stream.
-		tenants.Start(ctx)
+		// watcher through the store into the stream. A broken mount stops the process here rather than serving a tenant
+		// list the file contradicts.
+		if err := tenants.Start(ctx); err != nil {
+			logger.Errorf("Cannot start the tenant store: %v", err)
+			panic(err)
+		}
 
 		tenantController := controller.New(tenants)
 
