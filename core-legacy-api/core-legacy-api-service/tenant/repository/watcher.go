@@ -1,4 +1,4 @@
-package watcher
+package repository
 
 import (
 	"context"
@@ -36,6 +36,8 @@ func New(path string) *Watcher {
 	return &Watcher{path: path}
 }
 
+var empty []*model.Tenant
+
 // Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
 // checked, filtered or reordered. The tenants are immutable once returned.
 //
@@ -43,10 +45,30 @@ func New(path string) *Watcher {
 // normal state, not a failure. Every other error, a permission problem or a body that is not valid JSON, is a real one.
 func (w *Watcher) Load() ([]*model.Tenant, error) {
 	data, err := os.ReadFile(w.path)
+	// treat file absence as empty table in database - no data, so empty list
+	if errors.Is(err, fs.ErrNotExist) {
+		return empty, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return parse(data)
+
+	var entries []entry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, err
+	}
+
+	tenants := make([]*model.Tenant, 0, len(entries))
+	for _, e := range entries {
+		tenants = append(tenants, &model.Tenant{
+			ExternalID: e.ExternalID,
+			Name:       e.Name,
+			DomainName: e.DomainName,
+			Namespace:  e.Namespace,
+			Status:     model.StatusActive,
+		})
+	}
+	return tenants, nil
 }
 
 // Start follows the file and calls receive with the whole tenant list on every change, until ctx is cancelled. It
@@ -68,7 +90,7 @@ func (w *Watcher) Start(ctx context.Context, receive func([]*model.Tenant)) erro
 	// The directory is watched rather than the file because Kubernetes publishes a ConfigMap update by replacing the
 	// "..data" symlink inside the mount, which leaves a watch on the file's own inode pointing at the old content.
 	dir := filepath.Dir(w.path)
-	if err := follow.Add(dir); err != nil {
+	if err = follow.Add(dir); err != nil {
 		_ = follow.Close()
 		return err
 	}
@@ -107,40 +129,11 @@ func (w *Watcher) Start(ctx context.Context, receive func([]*model.Tenant)) erro
 // served. Any other read failure is reported as an error.
 func (w *Watcher) emit(ctx context.Context, receive func([]*model.Tenant)) {
 	tenants, err := w.Load()
-	switch {
-	case missing(err):
-		logger.Debugf("The tenants file %s is not there, keeping the previous tenant list", w.path)
-		return
-	case err != nil:
+	if err != nil {
 		logger.Errorf("Cannot read %s, keeping the previous tenant list: %v", w.path, err)
 		return
 	}
 
 	logger.InfoC(ctx, "Tenant list reloaded: %d tenants", len(tenants))
 	receive(tenants)
-}
-
-// missing reports whether err only says the tenants file is not there, which is the normal state of a deployment that
-// does not mount the ConfigMap. Anything else, a permission problem for instance, is a real failure.
-func missing(err error) bool {
-	return errors.Is(err, fs.ErrNotExist)
-}
-
-func parse(data []byte) ([]*model.Tenant, error) {
-	var entries []entry
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return nil, err
-	}
-
-	tenants := make([]*model.Tenant, 0, len(entries))
-	for _, e := range entries {
-		tenants = append(tenants, &model.Tenant{
-			ExternalID: e.ExternalID,
-			Name:       e.Name,
-			DomainName: e.DomainName,
-			Namespace:  e.Namespace,
-			Status:     model.StatusActive,
-		})
-	}
-	return tenants, nil
 }

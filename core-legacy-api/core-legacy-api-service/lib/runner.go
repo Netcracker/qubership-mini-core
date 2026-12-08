@@ -21,9 +21,9 @@ import (
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/repository"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/store"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/watcher"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
 
 // tenantFile is where the chart mounts the tenants ConfigMap.
@@ -93,19 +93,19 @@ func RunService() {
 	registerProbeEndpoints(app, healthService, readinessService)
 
 	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
-		tenants := store.New(watcher.New(tenantFile))
-		stream := stomp.New(tenants)
+		tenantService := tenantservice.New(repository.New(tenantFile))
+		stompServer := stomp.New(tenantService)
 
 		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
 		// client that connects right after startup is served real tenants, and every later snapshot travels from the
 		// watcher through the store into the stream. A broken mount stops the process here rather than serving a tenant
 		// list the file contradicts.
-		if err := tenants.Start(ctx); err != nil {
+		if err := tenantService.Start(ctx); err != nil {
 			logger.Errorf("Cannot start the tenant store: %v", err)
 			panic(err)
 		}
 
-		tenantController := controller.New(tenants)
+		tenantController := controller.New(tenantService)
 
 		api := app.Group("/api/v4/tenant-manager")
 		api.Get("/manage/tenants", tenantController.GetTenants)
@@ -115,12 +115,8 @@ func RunService() {
 
 		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
 		// children are both served.
-		api.Get("/watch", stream.Handle)
-		api.Get("/watch/*", stream.Handle)
-
-		// Closing the sessions before the server stops lets a client see the close and reconnect, instead of waiting
-		// on a socket that is about to be dropped.
-		shutdownHooks = append(shutdownHooks, stream.Close)
+		api.Get("/watch", stompServer.Handle)
+		api.Get("/watch/*", stompServer.Handle)
 	}
 
 	configController := config.NewConfigPropertiesController(consulService)

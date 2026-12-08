@@ -89,10 +89,12 @@ func (c *sockjsConn) heartbeat() error {
 
 // shutdown sends the WebSocket close frame, which is how a client learns the server is done with the session. SockJS has
 // no payload of its own for this, and no supported client treats a silent socket as a finished stream.
+//
+// It is a control write with a deadline: it does not wait for a data write stuck on a client that has stopped reading,
+// and it gives up on such a client instead of blocking the caller.
 func (c *sockjsConn) shutdown() error {
-	c.writeMutex.Lock()
-	defer c.writeMutex.Unlock()
-	return c.ws.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
+	return c.ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
+		time.Now().Add(closeTimeout))
 }
 
 func (c *sockjsConn) writeMessage(payload []byte) error {
