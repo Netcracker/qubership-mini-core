@@ -15,371 +15,9 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/api/v1/annotated-routes": {
-            "get": {
-                "description": "Returns the tenant's services and the general ones as URLs. The scheme is taken from the async parameter,\nnot from protocol, because site-management's callers send it that way. With ignoreMissing=true an unknown\ntenant gets the general services.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the services of one tenant",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "tenantId",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "URL scheme, default from CLOUD_PROTOCOL",
-                        "name": "async",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Serve an unknown tenant the general services",
-                        "name": "ignoreMissing",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.Service"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/identity-provider-route": {
-            "get": {
-                "description": "Takes the same parameters as annotated-routes. The identity provider is reached through the public\ngateway, so its URL is the public gateway's URL (empty when the tenant has no such service).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the identity-provider URL",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "tenantId",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "URL scheme, default from CLOUD_PROTOCOL",
-                        "name": "async",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Serve an unknown tenant the general services",
-                        "name": "ignoreMissing",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.Service"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/openshift-routes": {
-            "get": {
-                "description": "Returns the routes of the routes file in the shape of cluster routes: the metadata name, the tenant\nannotation (GENERAL for a general route), the host and the path, and no tls block. The namespace, name and\nnamespaces parameters are accepted and ignored.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get every route",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.ClusterRoute"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/public-services": {
-            "get": {
-                "description": "Always an empty list: the service has no view of cluster services. No caller reads this body; the\nvalidation tests check the status only.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the public services",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.Service"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/routes/{tenantId}": {
-            "get": {
-                "description": "Returns the tenant with its hosts per service, without a scheme, under the default site. The general routes\nare merged in unless mergeGeneral is false.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the route scheme of one tenant",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "tenantId",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Merge the general routes into the scheme, default true",
-                        "name": "mergeGeneral",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/site.Scheme"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/current/service/name": {
-            "get": {
-                "description": "The tenant is the externalId in the Tenant header. The name is \"tenant-\" and the tenant's name, at most 63\ncharacters. It is also served under /api/v4/tenant-manager/manage/tenants/current/service/name.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the service name of the calling tenant",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "Tenant",
-                        "in": "header",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/current/services": {
-            "get": {
-                "description": "The tenant is the externalId in the Tenant header; without it the general services are returned. The\nscheme is the first X-Forwarded-Proto value, else the default. An unknown tenant answers 500 with a plain\ntext body. Each entry carries the service id, which the Control Panel matches against a portal name.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the services of the calling tenant",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "Tenant",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "URL scheme",
-                        "name": "X-Forwarded-Proto",
-                        "in": "header"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/site.Service"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/trusted-hosts": {
-            "get": {
-                "description": "Returns cloud-common: the hosts of the general routes and the common hosts of the routes file. The\nshowAllTenants parameter is accepted and ignored. Per-tenant hosts are at /trusted-hosts/{tenantId}.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the hosts every tenant trusts",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/site.Realms"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/trusted-hosts/{tenantId}": {
-            "get": {
-                "description": "Returns the tenant's own hosts followed by the general ones. An unknown tenant answers 500, as it did in\nsite-management.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Site Management"
-                ],
-                "summary": "Get the trusted hosts of one tenant",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "tenantId",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/site.Realm"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v4/tenant-manager/manage/tenants": {
             "get": {
-                "description": "Returns every tenant of the mounted tenants file. The search and routes parameters are accepted for\ncompatibility and do not filter the response: every tenant is reported as ACTIVE.",
+                "description": "Returns every tenant of the mounted tenants file. The search parameter is accepted for compatibility.\nServices are included; routes=true also fills the per-tenant routes list.",
                 "produces": [
                     "application/json"
                 ],
@@ -396,9 +34,15 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Ignored, accepted for compatibility",
+                        "description": "Include the trusted hosts of each tenant",
                         "name": "routes",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "URL scheme for the services",
+                        "name": "X-Forwarded-Proto",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -407,7 +51,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/tenant.Tenant"
+                                "$ref": "#/definitions/tenant_controller.TenantView"
                             }
                         }
                     }
@@ -416,7 +60,7 @@ const docTemplate = `{
         },
         "/api/v4/tenant-manager/manage/tenants/{objectId}": {
             "get": {
-                "description": "Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a\nUUID for compatibility with tenant-manager; the tenant data itself carries no objectId.",
+                "description": "Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a\nUUID for compatibility with tenant-manager. The response carries the tenant's services and trusted hosts.\nThe tenant data itself carries no objectId.",
                 "produces": [
                     "application/json"
                 ],
@@ -431,19 +75,25 @@ const docTemplate = `{
                         "name": "objectId",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "URL scheme for the services",
+                        "name": "X-Forwarded-Proto",
+                        "in": "header"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "The tenant",
                         "schema": {
-                            "$ref": "#/definitions/tenant.Tenant"
+                            "$ref": "#/definitions/tenant_controller.TenantView"
                         }
                     },
                     "400": {
                         "description": "ObjectId is not a UUID",
                         "schema": {
-                            "$ref": "#/definitions/tenant.invalidObjectID"
+                            "$ref": "#/definitions/tenant_controller.invalidObjectID"
                         }
                     },
                     "404": {
@@ -1414,85 +1064,7 @@ const docTemplate = `{
                 }
             }
         },
-        "site.ClusterRoute": {
-            "type": "object",
-            "properties": {
-                "metadata": {
-                    "$ref": "#/definitions/site.ClusterRouteMetadata"
-                },
-                "spec": {
-                    "$ref": "#/definitions/site.ClusterRouteSpec"
-                }
-            }
-        },
-        "site.ClusterRouteMetadata": {
-            "type": "object",
-            "properties": {
-                "annotations": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
-        "site.ClusterRouteSpec": {
-            "type": "object",
-            "properties": {
-                "host": {
-                    "type": "string"
-                },
-                "path": {
-                    "type": "string"
-                }
-            }
-        },
-        "site.Realm": {
-            "type": "object",
-            "properties": {
-                "routes": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "site.Realms": {
-            "type": "object",
-            "properties": {
-                "cloud-common": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "site.Scheme": {
-            "type": "object",
-            "properties": {
-                "sites": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                },
-                "tenantId": {
-                    "type": "string"
-                }
-            }
-        },
-        "site.Service": {
+        "tenant_controller.Service": {
             "type": "object",
             "properties": {
                 "id": {
@@ -1506,7 +1078,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tenant.Tenant": {
+        "tenant_controller.TenantView": {
             "type": "object",
             "properties": {
                 "domainName": {
@@ -1521,12 +1093,24 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
+                "routes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "services": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/tenant_controller.Service"
+                    }
+                },
                 "status": {
                     "type": "string"
                 }
             }
         },
-        "tenant.invalidObjectID": {
+        "tenant_controller.invalidObjectID": {
             "type": "object",
             "properties": {
                 "errorMessage": {

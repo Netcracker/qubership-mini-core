@@ -470,7 +470,7 @@
         "Core",
         "Istio"
       ],
-      "description": "Service mesh. Gateway routes of the tenant-manager and site-management APIs are HTTPRoute resources for Istio only",
+      "description": "Service mesh. Gateway routes of the tenant-manager API are HTTPRoute resources for Istio only",
       "default": "Core",
       "internal": true,
       "title": "The SERVICE_MESH_TYPE schema"
@@ -478,7 +478,7 @@
     "DECLARATIVE_TENANT_ENABLED": {
       "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
       "$ref": "#/definitions/booleanOrString",
-      "description": "Tenants are declared at deploy time: core-legacy-api serves the tenant-manager and site-management read APIs, with their Services and gateway routes, and the two microservices are not installed",
+      "description": "Tenants are declared at deploy time: core-legacy-api serves the tenant-manager read API, including its route data, with its Service and gateway routes, and the tenant-manager microservice is not installed",
       "examples": [
         false
       ],

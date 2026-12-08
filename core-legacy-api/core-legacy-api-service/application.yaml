@@ -10,12 +10,11 @@ http:
 
 baseline.fetch.properties: tenant.default.id,bss.tenant.default-id
 
-# Routes served by the read-only site-management API, read on every request. The environment variable SITE_ROUTES_FILE
+# Routes served by the tenant-manager read API, read on every request. The environment variable TENANT_ROUTES_FILE
 # overrides this value, and the file itself is optional. The routes file is a key of the tenants ConfigMap beside
 # tenants.json, so the Deployment mounts that ConfigMap at /etc/tenants.
-site.routes.file: /etc/tenants/routes.json
+tenant.routes.file: /etc/tenants/routes.json
 
-# Common hosts, read on every request. The environment variable SITE_COMMON_FILE overrides this value, and the file
-# itself is optional. tenant-manager-configs is rendered by this chart rather than mounted: the Deployment does not
-# provide this path, so a deployment that wants the common hosts mounts or projects the ConfigMap here.
-site.common.file: /etc/tenant-manager-configs/common-external-routes.json
+# Common hosts, read on every request. The environment variable TENANT_COMMON_FILE overrides this value, and the file
+# itself is optional. The chart renders tenant-manager-configs and mounts it at /etc/tenant-manager-configs.
+tenant.common.file: /etc/tenant-manager-configs/common-external-routes.json

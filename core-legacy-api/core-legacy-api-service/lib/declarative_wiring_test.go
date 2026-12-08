@@ -12,18 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The tenant-manager paths and the site-management paths that the declarative flag turns on.
-var (
-	tenantManagerPaths = []string{
-		"/api/v4/tenant-manager/manage/tenants",
-		"/api/v4/tenant-manager/registration/tenants?dns=default",
-	}
-	siteManagementPaths = []string{
-		"/api/v1/trusted-hosts",
-		"/api/v1/site-management/openshift-routes",
-		"/api/v4/tenant-manager/manage/tenants/current/service/name",
-	}
-)
+// The existing tenant-manager paths and the site-management paths that must now answer 404.
+var declarativePaths = []string{
+	"/api/v4/tenant-manager/manage/tenants",
+	"/api/v4/tenant-manager/registration/tenants",
+	"/api/v4/tenant-manager/registration/tenants?dns=default",
+	"/api/v1/trusted-hosts",
+	"/api/v1/site-management/openshift-routes",
+}
 
 func statusAt(t *testing.T, app *fiber.App, path string) int {
 	t.Helper()
@@ -41,7 +37,7 @@ func TestDeclarativeAPIsAreOffWhenTheFlagIsUnset(t *testing.T) {
 
 	registerDeclarativeAPIs(app, ctx)
 
-	for _, path := range append(tenantManagerPaths, siteManagementPaths...) {
+	for _, path := range declarativePaths {
 		assert.Equal(t, http.StatusNotFound, statusAt(t, app, path), "GET %s", path)
 	}
 }
@@ -56,7 +52,7 @@ func TestDeclarativeAPIsAreOffWhenTheFlagIsFalse(t *testing.T) {
 
 	registerDeclarativeAPIs(app, ctx)
 
-	for _, path := range append(tenantManagerPaths, siteManagementPaths...) {
+	for _, path := range declarativePaths {
 		assert.Equal(t, http.StatusNotFound, statusAt(t, app, path), "GET %s", path)
 	}
 }
@@ -71,10 +67,11 @@ func TestDeclarativeAPIsAreOnWhenTheFlagIsTrue(t *testing.T) {
 
 	registerDeclarativeAPIs(app, ctx)
 
-	// With no tenant file and no routes file the list endpoints answer 200 with empty lists. Each path is served, so none
-	// of them answers 404.
+	// With no tenant file the list answers 200 with an empty list; lookups answer their own empty-store responses. The
+	// site-management paths are gone and answer 404.
 	assert.Equal(t, http.StatusOK, statusAt(t, app, "/api/v4/tenant-manager/manage/tenants"))
-	for _, path := range siteManagementPaths {
-		assert.NotEqual(t, http.StatusNotFound, statusAt(t, app, path), "GET %s", path)
-	}
+	assert.Equal(t, http.StatusNotFound, statusAt(t, app, "/api/v4/tenant-manager/registration/tenants"))
+	assert.Equal(t, http.StatusNotFound, statusAt(t, app, "/api/v4/tenant-manager/registration/tenants?dns=default"))
+	assert.Equal(t, http.StatusNotFound, statusAt(t, app, "/api/v1/trusted-hosts"))
+	assert.Equal(t, http.StatusNotFound, statusAt(t, app, "/api/v1/site-management/openshift-routes"))
 }

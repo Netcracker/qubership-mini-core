@@ -20,12 +20,17 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/controller"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/repository"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/site/service"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes"
+	routesrepository "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/repository"
+	routeservice "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/service"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/store"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/watcher"
 )
+
+// tenantFile is where the chart mounts the tenants ConfigMap.
+const tenantFile = "/etc/tenants/tenants.json"
 
 var (
 	ctx, globalCancel = context.WithCancel(
@@ -128,20 +133,30 @@ func RunService() {
 	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
 }
 
-// registerDeclarativeAPIs serves the tenant-manager and site-management read APIs, and starts the tenant watcher they share,
-// when DECLARATIVE_TENANT_ENABLED is true. Otherwise nothing is registered and no tenant file is read.
+// registerDeclarativeAPIs serves the tenant-manager read API and starts the tenant store and stream, when
+// DECLARATIVE_TENANT_ENABLED is true. There is no site-management API; the tenant responses carry its route data.
 func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
 	if !configloader.GetKoanf().Bool("declarative.tenant.enabled") {
 		return
 	}
-	tenantStore := tenant.NewStore()
-	go tenantStore.Watch(ctx)
-	registerTenantEndpoints(app, tenantStore)
-	registerSiteEndpoints(app, tenantStore)
-}
 
-func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
-	tenantController := tenant.NewController(store)
+	tenants := store.New(watcher.New(tenantFile))
+	stream := stomp.New(tenants)
+
+	// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a client
+	// that connects right after startup is served real tenants, and every later snapshot travels from the watcher
+	// through the store into the stream. A broken mount stops the process here rather than serving a tenant list the
+	// file contradicts.
+	if err := tenants.Start(ctx); err != nil {
+		logger.Errorf("Cannot start the tenant store: %v", err)
+		panic(err)
+	}
+
+	routeService := routeservice.New(
+		routesrepository.New(routes.FilePath(), routes.CommonFilePath()),
+		routes.Protocol(),
+	)
+	tenantController := controller.New(tenants, routeService)
 
 	api := app.Group("/api/v4/tenant-manager")
 	api.Get("/manage/tenants", tenantController.GetTenants)
@@ -151,16 +166,20 @@ func registerTenantEndpoints(app *fiber.App, store *tenant.Store) {
 
 	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children
 	// are both served.
-	api.Get("/watch", tenantController.Watch)
-	api.Get("/watch/*", tenantController.Watch)
-}
+	api.Get("/watch", stream.Handle)
+	api.Get("/watch/*", stream.Handle)
 
-// registerSiteEndpoints adds the read-only site-management API. It reads tenants from the same store as the tenant
-// endpoints and routes through the file-backed repository, which is optional like the tenants file.
-func registerSiteEndpoints(app *fiber.App, tenants service.Tenants) {
-	routesRepository := repository.New(site.FilePath(), site.CommonFilePath())
-	siteService := service.New(routesRepository, tenants, site.Protocol())
-	controller.New(siteService).Register(app)
+	// Closing the sessions before the server stops lets a client see the close and reconnect, instead of waiting on a
+	// socket that is about to be dropped.
+	shutdownHooks = append(shutdownHooks, stream.Close)
+
+	// There is no site-management API any more. Keep the old prefix from falling through to a config-server
+	// application named "api".
+	notProvided := func(c fiber.Ctx) error {
+		return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "This site-management endpoint is not provided"})
+	}
+	app.All("/api/v1", notProvided)
+	app.All("/api/v1/*", notProvided)
 }
 
 func registerShutdownHooks() {
