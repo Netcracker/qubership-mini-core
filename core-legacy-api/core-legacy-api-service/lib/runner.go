@@ -26,9 +26,6 @@ import (
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
 
-// tenantFile is where the chart mounts the tenants ConfigMap.
-const tenantFile = "/etc/tenants/tenants.json"
-
 var (
 	ctx, globalCancel = context.WithCancel(
 		context.WithValue(
@@ -71,7 +68,7 @@ func RunService() {
 	}).
 		WithPrometheus("/prometheus").
 		WithTracer(tracing.NewZipkinTracer()).
-		WithApiVersion().
+		WithApiVersion(). // TODO implement this!
 		ProcessWithContext(ctx)
 
 	if err != nil {
@@ -94,7 +91,8 @@ func RunService() {
 	registerProbeEndpoints(app, healthService, readinessService)
 
 	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
-		tenantService := tenantservice.New(repository.New(tenantFile))
+		tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
+		tenantService := tenantservice.New(repository.New(tenantsFilepath))
 		stompServer := stomp.New(tenantService)
 
 		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
