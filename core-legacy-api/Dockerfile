@@ -7,6 +7,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o core-
 FROM ghcr.io/netcracker/qubership-core-base:alpine-2.5.15@sha256:a3af3751d9187ce7f8ffd67a5aa8465fee78056c79f964bfa7727ea00da681da AS run
 COPY --chown=10001:0 --chmod=555 --from=build /app/core-legacy-api /app/core-legacy-api
 COPY --chown=10001:0 --chmod=444 --from=build /app/application.yaml /app/
+COPY --chown=10001:0 --chmod=444 --from=build /app/api-version-info.json /app/
 COPY --chown=10001:0 --chmod=444 --from=build app/docs/swagger.json /app/
 COPY --chown=10001:0 --chmod=444 --from=build app/docs/swagger.yaml /app/
 

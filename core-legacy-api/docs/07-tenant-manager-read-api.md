@@ -127,8 +127,8 @@ the kubelet publishes it.
 ## Reloading
 
 The service watches the directory the tenants file lives in and re-reads it on every change, so editing the ConfigMap is
-enough; no restart and no pod roll. A file that cannot be read or parsed never replaces what is already served. The
-routes files are read on each request and need no watcher.
+enough; no restart and no pod roll. A tenants file that disappears is served as an empty list. A file that cannot be
+parsed never replaces what is already served. The routes files are read on each request and need no watcher.
 
 ## Deployment
 

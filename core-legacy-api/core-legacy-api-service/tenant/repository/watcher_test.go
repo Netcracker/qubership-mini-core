@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,10 +26,12 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, model.StatusActive, tenants[1].Status)
 }
 
-func TestLoadMissingFile(t *testing.T) {
+// A deployment that does not mount the ConfigMap has no file, and that is a normal state, not a failure: the repository
+// reports no tenants.
+func TestLoadTreatsAMissingFileAsNoTenants(t *testing.T) {
 	tenants, err := New(filepath.Join(t.TempDir(), "absent.json")).Load()
 
-	require.NoError(t, err, "a tenants file that is not mounted is a normal state")
+	require.NoError(t, err)
 	assert.Empty(t, tenants)
 }
 
@@ -35,10 +39,10 @@ func TestLoadReportsARealReadFailure(t *testing.T) {
 	_, err := New(t.TempDir()).Load() // a directory, not a file
 
 	require.Error(t, err)
-	assert.False(t, missing(err), "a failure that is not about a missing file is a real problem")
+	assert.False(t, errors.Is(err, fs.ErrNotExist), "a failure that is not about a missing file is a real problem")
 }
 
-func TestParse(t *testing.T) {
+func TestLoadEntries(t *testing.T) {
 	tests := []struct {
 		name     string
 		content  string
@@ -86,20 +90,29 @@ func TestParse(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			tenants, err := parse([]byte(test.content))
+			path := filepath.Join(t.TempDir(), "tenants.json")
+			writeFile(t, path, test.content)
+
+			tenants, err := New(path).Load()
 			require.NoError(t, err)
 			assert.Equal(t, test.expected, tenants)
 		})
 	}
 }
 
-func TestParseRejectsBrokenJSON(t *testing.T) {
-	_, err := parse([]byte(`[{"name": `))
+func TestLoadRejectsBrokenJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	writeFile(t, path, `[{"name": `)
+
+	_, err := New(path).Load()
 	assert.Error(t, err)
 }
 
-func TestParseRejectsNonArray(t *testing.T) {
-	_, err := parse([]byte(`{"name": "default"}`))
+func TestLoadRejectsNonArray(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	writeFile(t, path, `{"name": "default"}`)
+
+	_, err := New(path).Load()
 	assert.Error(t, err)
 }
 
@@ -144,16 +157,18 @@ func TestStartDeliversNothingForABrokenFile(t *testing.T) {
 	}
 }
 
-func TestStartReportsAMissingDirectoryAsNotMounted(t *testing.T) {
+func TestStartReportsAMissingDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "absent-dir", "tenants.json")
 
 	err := New(path).Start(context.Background(), func([]*model.Tenant) {})
 
-	require.Error(t, err)
-	assert.True(t, missing(err), "a tenants directory that is not mounted is a normal state")
+	require.Error(t, err, "a directory that cannot be watched is reported to the caller")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-func TestStartKeepsTheLastListWhenTheFileIsRemoved(t *testing.T) {
+// A file that goes away is no longer in the mount, so the repository hands over no tenants: the store then serves an
+// empty list rather than one the file no longer backs.
+func TestStartDeliversNoTenantsWhenTheFileIsRemoved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	writeFile(t, path, twoTenants)
 
@@ -164,14 +179,9 @@ func TestStartKeepsTheLastListWhenTheFileIsRemoved(t *testing.T) {
 	require.NoError(t, New(path).Start(ctx, func(tenants []*model.Tenant) { delivered <- tenants }))
 	require.Len(t, receive(t, delivered), 2)
 
-	// An unmounted file is not a failure: the list that was served stays as it is.
 	require.NoError(t, os.Remove(path))
 
-	select {
-	case tenants := <-delivered:
-		t.Fatalf("a file that is gone must not hand over a list, got %v", tenants)
-	case <-time.After(300 * time.Millisecond):
-	}
+	assert.Empty(t, receive(t, delivered), "a file that is gone means no tenants")
 }
 
 func TestStartStopsOnCancellation(t *testing.T) {

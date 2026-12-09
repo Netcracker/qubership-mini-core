@@ -64,7 +64,7 @@ func RunService() {
 	}).
 		WithPrometheus("/prometheus").
 		WithTracer(tracing.NewZipkinTracer()).
-		WithApiVersion(). // TODO implement this!
+		WithApiVersion().
 		ProcessWithContext(ctx)
 
 	if err != nil {

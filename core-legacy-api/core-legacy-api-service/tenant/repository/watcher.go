@@ -41,23 +41,18 @@ var empty []*model.Tenant
 // Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
 // checked, filtered or reordered. The tenants are immutable once returned.
 //
-// A file that is not there reports fs.ErrNotExist: for a deployment that does not mount the tenants ConfigMap that is a
-// normal state, not a failure. Every other error, a permission problem or a body that is not valid JSON, is a real one.
+// A file that is not there is served as an empty list: for a deployment that does not mount the tenants ConfigMap that is
+// a normal state, not a failure. Every other error, a permission problem or a body that is not valid JSON, is a real one.
 func (w *Watcher) Load() ([]*model.Tenant, error) {
 	data, err := os.ReadFile(w.path)
 	// treat file absence as empty table in database - no data, so empty list
-	if missing(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return empty, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return parse(data)
-}
 
-// parse turns the tenants file body into the list the store serves. An entry carries only the fields the file may
-// define; status is always ACTIVE and cannot be set from the file.
-func parse(data []byte) ([]*model.Tenant, error) {
 	var entries []entry
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return nil, err
@@ -76,15 +71,9 @@ func parse(data []byte) ([]*model.Tenant, error) {
 	return tenants, nil
 }
 
-// missing reports whether err says that the tenants file or its directory is not mounted.
-func missing(err error) bool {
-	return errors.Is(err, fs.ErrNotExist)
-}
-
 // Start follows the file and calls receive with the whole tenant list on every change, until ctx is cancelled. It
 // returns once the directory is being watched; an error means watching could not be set up and no change will be seen.
-// An error that reports fs.ErrNotExist only says the directory is not there, which is the normal state of a deployment
-// that does not mount the tenants ConfigMap.
+// An error that reports fs.ErrNotExist means the directory is not there, so no change can be followed.
 //
 // It reads the file once before waiting for changes, so a write that lands between the caller's own Load and the
 // directory watch being ready is still seen; that first list may be identical to what the caller loaded.
@@ -134,19 +123,12 @@ func (w *Watcher) Start(ctx context.Context, receive func([]*model.Tenant)) erro
 	return nil
 }
 
-// emit reads the file and hands the whole list to receive. A file that is not there hands nothing over and says so only
-// at debug level: while the ConfigMap is replaced the file can vanish for a moment, and the previous list keeps being
-// served. Any other read failure is reported as an error.
+// emit reads the file and hands the whole list to receive. A file that is not there is an empty list. A file that
+// cannot be read or parsed hands nothing over, so whatever already serves the tenants keeps the previous list.
 func (w *Watcher) emit(ctx context.Context, receive func([]*model.Tenant)) {
 	tenants, err := w.Load()
 	if err != nil {
 		logger.Errorf("Cannot read %s, keeping the previous tenant list: %v", w.path, err)
-		return
-	}
-	// Load returns a nil list when the file is not mounted. The previous list stays in place while the ConfigMap
-	// is replaced, just as it does for a read error.
-	if tenants == nil {
-		logger.Debugf("Tenants file %s is not mounted, keeping the previous tenant list", w.path)
 		return
 	}
 

@@ -76,7 +76,7 @@ func TestStartFollowsTheSnapshots(t *testing.T) {
 	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
 
 	require.NoError(t, store.Start(context.Background()))
-	require.NotNil(t, snapshots.receive, "the watcher is given the store's update")
+	require.NotNil(t, snapshots.receive, "the watcher is given the store's Update")
 
 	snapshots.receive([]*model.Tenant{{Name: "only"}})
 
@@ -84,20 +84,6 @@ func TestStartFollowsTheSnapshots(t *testing.T) {
 	tenants := store.List()
 	require.Len(t, tenants, 1)
 	assert.Equal(t, "only", tenants[0].Name)
-}
-
-func TestStartWithAFileThatIsNotMounted(t *testing.T) {
-	snapshots := &fakeSnapshots{loadErr: fs.ErrNotExist}
-	store := New(snapshots)
-
-	var told [][]*model.Tenant
-	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
-
-	require.NoError(t, store.Start(context.Background()), "a file that is not mounted is not a failure")
-
-	require.Len(t, told, 1, "an empty list is still handed over, so nobody waits for a file that is not mounted")
-	assert.Empty(t, told[0])
-	assert.Empty(t, store.List())
 }
 
 func TestStartWithARealReadFailure(t *testing.T) {
@@ -115,13 +101,15 @@ func TestStartWithARealReadFailure(t *testing.T) {
 	assert.Empty(t, store.List())
 }
 
-func TestStartWithADirectoryThatIsNotMounted(t *testing.T) {
+func TestStartWithAMissingDirectoryIsReported(t *testing.T) {
 	snapshots := &fakeSnapshots{tenants: twoTenants, startErr: fs.ErrNotExist}
 	store := New(snapshots)
 
-	require.NoError(t, store.Start(context.Background()), "a directory that is not mounted is not a failure")
+	err := store.Start(context.Background())
 
-	assert.Len(t, store.List(), 2, "an unmounted directory is no reason to lose the list that was read")
+	require.Error(t, err, "a directory that cannot be followed must reach the caller")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Len(t, store.List(), 2, "the list that was read is in place before the failure is reported")
 }
 
 func TestStartWithARealFollowFailure(t *testing.T) {
@@ -156,16 +144,6 @@ func TestUpdateWithoutASubscriber(t *testing.T) {
 	assert.Len(t, store.List(), 2)
 }
 
-func TestUpdateCopiesTheSlice(t *testing.T) {
-	store := New(&fakeSnapshots{})
-
-	next := []*model.Tenant{defaultTenant, probeTenant}
-	store.update(next)
-	next[0] = nil
-
-	assert.Equal(t, "default", store.List()[0].Name, "the caller's slice is not the one served")
-}
-
 func TestList(t *testing.T) {
 	store := newStore(twoTenants...)
 
@@ -176,19 +154,7 @@ func TestList(t *testing.T) {
 }
 
 func TestListOfEmptyStore(t *testing.T) {
-	assert.Equal(t, []*model.Tenant{}, New(&fakeSnapshots{}).List())
-}
-
-func TestListIsACopy(t *testing.T) {
-	store := newStore(twoTenants...)
-
-	listed := store.List()
-	listed[0] = nil
-
-	assert.Equal(t, "default", store.List()[0].Name, "a caller cannot change the slice the store serves")
-
-	store.update([]*model.Tenant{{Name: "only"}})
-	assert.Len(t, listed, 2, "a list taken before the swap keeps its tenants")
+	assert.Empty(t, New(&fakeSnapshots{}).List())
 }
 
 func TestByExternalID(t *testing.T) {

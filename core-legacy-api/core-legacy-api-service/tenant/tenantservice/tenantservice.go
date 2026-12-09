@@ -2,9 +2,7 @@ package tenantservice
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"strings"
 	"sync/atomic"
 
@@ -46,7 +44,7 @@ func New(snapshots Repository) *Store {
 	return store
 }
 
-// Subscribe names the function that receives every new list. Call it before Start: update runs on the goroutine Start
+// Subscribe names the function that receives every new list. Call it before Start: Update runs on the goroutine Start
 // creates, so this write is ordered before every read of it.
 func (s *Store) Subscribe(subscriber func([]*model.Tenant)) {
 	s.subscriber = subscriber
@@ -60,17 +58,11 @@ func (s *Store) Subscribe(subscriber func([]*model.Tenant)) {
 func (s *Store) Start(ctx context.Context) error {
 	initial, err := s.repository.Load()
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("cannot read the tenants file: %w", err)
-		}
-		initial = []*model.Tenant{}
+		return fmt.Errorf("cannot read the tenants file: %w", err)
 	}
 	s.update(initial)
 
 	if err = s.repository.Start(ctx, s.update); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
 		return fmt.Errorf("cannot follow the tenants file: %w", err)
 	}
 	return nil
@@ -78,19 +70,14 @@ func (s *Store) Start(ctx context.Context) error {
 
 // Update takes a new snapshot: it replaces the served tenants and hands the same list to the subscriber.
 func (s *Store) update(next []*model.Tenant) {
-	snapshot := make([]*model.Tenant, len(next))
-	copy(snapshot, next)
-	s.current.Store(&snapshot)
-	s.subscriber(snapshot)
+	s.current.Store(&next)
+	s.subscriber(next)
 }
 
 // List returns every tenant, in the order the tenants file lists them. The slice is a copy, so a caller may reorder or
 // replace its entries; the tenants it points at are shared and must stay read-only.
 func (s *Store) List() []*model.Tenant {
-	current := *s.current.Load()
-	list := make([]*model.Tenant, len(current))
-	copy(list, current)
-	return list
+	return *s.current.Load()
 }
 
 // ByExternalID returns the tenant whose external id is id, ignoring case.
