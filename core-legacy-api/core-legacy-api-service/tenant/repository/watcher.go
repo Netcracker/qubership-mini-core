@@ -143,6 +143,12 @@ func (w *Watcher) emit(ctx context.Context, receive func([]*model.Tenant)) {
 		logger.Errorf("Cannot read %s, keeping the previous tenant list: %v", w.path, err)
 		return
 	}
+	// Load returns a nil list when the file is not mounted. The previous list stays in place while the ConfigMap
+	// is replaced, just as it does for a read error.
+	if tenants == nil {
+		logger.Debugf("Tenants file %s is not mounted, keeping the previous tenant list", w.path)
+		return
+	}
 
 	logger.InfoC(ctx, "Tenant list reloaded: %d tenants", len(tenants))
 	receive(tenants)
