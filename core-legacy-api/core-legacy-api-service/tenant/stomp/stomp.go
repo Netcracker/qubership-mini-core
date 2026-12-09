@@ -1,6 +1,7 @@
 package stomp
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/utils"
 )
 
 // logger is the package's only logger.
@@ -24,6 +26,8 @@ const (
 	// keepAlive is the SockJS "h" period. An idle watch is the normal state, and an intermediary would otherwise
 	// close the connection on its own idle timeout.
 	keepAlive = 25 * time.Second
+	// closeTimeout is how long the close frame may take to reach a client before the session gives up on it.
+	closeTimeout = time.Second
 )
 
 // The event types the tenant channel carries. The clients also know CREATED and DELETED; a tenant that appears is
@@ -35,7 +39,7 @@ const (
 
 // Tenants is what the stream reads: the list a client is sent when it subscribes, and a function that is told about
 // every new snapshot.
-type Tenants interface {
+type TenantsService interface {
 	List() []*model.Tenant
 	Subscribe(func([]*model.Tenant))
 }
@@ -96,19 +100,19 @@ type subscriber interface {
 }
 
 // Server serves the tenant change stream and keeps the sessions it opened. It is told about every new tenant list by the
-// store, announces the difference to the open sessions, and closes them all when the process stops.
+// store and announces the difference to the open sessions. A session ends itself when the HTTP server stops.
 type Server struct {
-	tenants Tenants
+	tenants TenantsService
 
 	mu       sync.Mutex
 	current  []*model.Tenant // the last snapshot, only to know what changed
-	sessions map[subscriber]struct{}
+	sessions utils.SyncSet[subscriber]
 }
 
 // New returns the change stream. It subscribes to tenants right away, so every snapshot reaches the open sessions, and
 // starts from the list the store holds now; a client that subscribes is sent the whole list at that moment.
-func New(tenants Tenants) *Server {
-	stream := &Server{tenants: tenants, current: tenants.List(), sessions: make(map[subscriber]struct{})}
+func New(tenants TenantsService) *Server {
+	stream := &Server{tenants: tenants, current: tenants.List(), sessions: utils.SyncSet[subscriber]{}}
 	tenants.Subscribe(stream.update)
 	return stream
 }
@@ -118,7 +122,7 @@ func New(tenants Tenants) *Server {
 func (s *Server) update(next []*model.Tenant) {
 	s.mu.Lock()
 	previous := s.current
-	s.current = clone(next)
+	s.current = next
 	s.mu.Unlock()
 
 	for _, tenant := range changed(previous, next) {
@@ -126,48 +130,27 @@ func (s *Server) update(next []*model.Tenant) {
 	}
 }
 
+// broadcast queues the event for every open session. The session set is a sync.Map, so the walk takes no lock that add
+// or remove wait for, and removing a session from inside it is allowed: a session that is slow or stuck never keeps
+// another one from opening or closing.
 func (s *Server) broadcast(e event) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	for session := range s.sessions {
-		if !session.enqueue(outbound{event: e}) {
+	s.sessions.Range(func(sess subscriber) bool {
+		if !sess.enqueue(outbound{event: e}) {
 			logger.Warnf("Dropping a tenant watch subscriber that fell behind: %d events queued", queueSize)
-			session.close()
-			delete(s.sessions, session)
+			s.sessions.Delete(sess)
+			// close sends the close frame to a client that has stopped reading; the others must not wait for it.
+			go sess.close()
 		}
-	}
-}
-
-// Close ends every session, so a client reconnects to another replica or to the restarted pod instead of waiting on a
-// socket that is about to go away. The owner calls it while shutting down; a session that has already ended is skipped
-// by its own close.
-func (s *Server) Close() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	for session := range s.sessions {
-		session.close()
-		delete(s.sessions, session)
-	}
+		return true // false would stop the walk at this session
+	})
 }
 
 func (s *Server) add(session subscriber) {
-	s.mu.Lock()
-	s.sessions[session] = struct{}{}
-	s.mu.Unlock()
+	s.sessions.Put(session)
 }
 
 func (s *Server) remove(session subscriber) {
-	s.mu.Lock()
-	delete(s.sessions, session)
-	s.mu.Unlock()
-}
-
-func clone(tenants []*model.Tenant) []*model.Tenant {
-	result := make([]*model.Tenant, len(tenants))
-	copy(result, tenants)
-	return result
+	s.sessions.Delete(session)
 }
 
 // Handle is the tenant change stream. It has no Swagger entry: the operation is a WebSocket upgrade, not a request a
@@ -177,13 +160,20 @@ func (s *Server) Handle(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).SendString(`"Connection" header must be "Upgrade"`)
 	}
 
+	// The handler runs after this one returns, when Fiber has already released c; the fasthttp context itself lives
+	// until the hijacked connection is done, so it is taken here.
+	ctx := c.RequestCtx()
 	upgrader := websocket.FastHTTPUpgrader{}
-	return upgrader.Upgrade(c.RequestCtx(), s.serve)
+	return upgrader.Upgrade(ctx, func(ws *websocket.Conn) { s.serve(ctx, ws) })
 }
 
 // serve runs one connection: the engine reads and writes the socket, the dispatcher turns its requests into
 // subscriptions, and the session's writer drains the queue this server fills.
-func (s *Server) serve(ws *websocket.Conn) {
+//
+// ctx is the request's context, which fasthttp ends when the server starts shutting down. The session closes then, so a
+// client sees the close and reconnects to another replica or to the restarted pod instead of waiting on a socket that is
+// about to go away. fasthttp does not wait for hijacked connections, so nothing else would end them.
+func (s *Server) serve(ctx context.Context, ws *websocket.Conn) {
 	sock := newSockJSConn(ws)
 	if err := sock.open(); err != nil {
 		_ = ws.Close()
@@ -195,6 +185,15 @@ func (s *Server) serve(ws *websocket.Conn) {
 
 	logger.Infof("Tenant watch session opened: %s", ws.RemoteAddr())
 	s.add(session)
+	// Not context.AfterFunc: fasthttp forgets its done channel once the shutdown completes, so its Err may answer nil
+	// after Done has closed, which AfterFunc treats as a broken context. The channel taken here stays closed.
+	go func() {
+		select {
+		case <-ctx.Done():
+			session.close()
+		case <-session.done:
+		}
+	}()
 	defer func() {
 		s.remove(session)
 		session.close()

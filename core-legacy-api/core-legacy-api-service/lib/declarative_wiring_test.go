@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -59,6 +60,7 @@ func TestDeclarativeAPIsAreOffWhenTheFlagIsFalse(t *testing.T) {
 
 func TestDeclarativeAPIsAreOnWhenTheFlagIsTrue(t *testing.T) {
 	t.Setenv("DECLARATIVE_TENANT_ENABLED", "true")
+	t.Setenv("DECLARATIVE_TENANT_FILE", filepath.Join(t.TempDir(), "tenants.json"))
 	configloader.Init(configloader.EnvPropertySource())
 	defer configloader.Init()
 	app := fiber.New()

@@ -2,10 +2,11 @@
 
 ## Context
 
-The tenant-manager read API (`tenant` package) holds tenants as an atomic snapshot of `tenants.json`, kept current by a
-directory watcher. Site-management derived `services` and `routes` from cluster routes and returned them to
-tenant-manager, which put them into its tenant responses. Under deploy-time tenants an operator declares the routes, so
-the mini-core tenant-manager read API can read them from mounted files and fill the same response fields itself.
+The tenant-manager read API (`tenant/tenantservice`) holds tenants as an atomic snapshot of `tenants.json`, kept current
+by the file watcher in `tenant/repository`. Site-management derived `services` and `routes` from cluster routes and
+returned them to tenant-manager, which put them into its tenant responses. Under deploy-time tenants an operator declares
+the routes, so the mini-core tenant-manager read API can read them from mounted files and fill the same response fields
+itself.
 
 ## Goals / Non-Goals
 

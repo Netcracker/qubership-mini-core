@@ -21,25 +21,18 @@ import (
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/repository"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes"
 	routesrepository "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/repository"
 	routeservice "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/service"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/store"
-	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/watcher"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
 
-// tenantFile is where the chart mounts the tenants ConfigMap.
-const tenantFile = "/etc/tenants/tenants.json"
-
 var (
-	ctx, globalCancel = context.WithCancel(
-		context.WithValue(
-			context.Background(), "requestId", "",
-		),
-	)
-	logger        = logging.GetLogger("Server")
-	shutdownHooks []func()
+	ctx, globalCancel = context.WithCancel(context.Background())
+	logger            = logging.GetLogger("Server")
+	shutdownHooks     []func()
 )
 
 func RunService() {
@@ -48,8 +41,6 @@ func RunService() {
 	sources := configloader.BasePropertySources()
 	sources = podsecrets.AddPodSecretsPropertySource(sources)
 	configloader.InitWithSourcesArray(append(sources, consulPS))
-
-	consul.StartWatchingForPropertiesWithRetry(ctx, consulPS, func(event interface{}, err error) {})
 
 	consulService, err := config.InitConsulConfiguration(ctx)
 	if err != nil {
@@ -73,24 +64,13 @@ func RunService() {
 	}).
 		WithPrometheus("/prometheus").
 		WithTracer(tracing.NewZipkinTracer()).
-		WithApiVersion().
+		WithApiVersion(). // TODO implement this!
 		ProcessWithContext(ctx)
 
 	if err != nil {
 		logger.Errorf("Error while create app because: %s", err.Error())
 		panic(err)
 	}
-	app.Use(func(c fiber.Ctx) error {
-		requestHeaders := map[string]interface{}{}
-		for key, value := range c.Request().Header.All() {
-			requestHeaders[string(key)] = string(value)
-		}
-		var ctx = c.Context()
-		ctx = ctxmanager.InitContext(ctx, requestHeaders)
-
-		c.SetContext(ctx)
-		return c.Next()
-	})
 
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
@@ -133,22 +113,27 @@ func RunService() {
 	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
 }
 
-// registerDeclarativeAPIs serves the tenant-manager read API and starts the tenant store and stream, when
+// registerDeclarativeAPIs serves the tenant-manager read API and starts the tenant service and stream, when
 // DECLARATIVE_TENANT_ENABLED is true. There is no site-management API; the tenant responses carry its route data.
 func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
+	// There is no site-management API any more. Keep the old prefix from falling through to a config-server
+	// application named "api", whether declarative tenant mode is on or off.
+	registerRemovedSiteManagementPaths(app)
+
 	if !configloader.GetKoanf().Bool("declarative.tenant.enabled") {
 		return
 	}
 
-	tenants := store.New(watcher.New(tenantFile))
-	stream := stomp.New(tenants)
+	tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
+	tenantService := tenantservice.New(repository.New(tenantsFilepath))
+	stompServer := stomp.New(tenantService)
 
 	// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a client
 	// that connects right after startup is served real tenants, and every later snapshot travels from the watcher
-	// through the store into the stream. A broken mount stops the process here rather than serving a tenant list the
+	// through the service into the stream. A broken mount stops the process here rather than serving a tenant list the
 	// file contradicts.
-	if err := tenants.Start(ctx); err != nil {
-		logger.Errorf("Cannot start the tenant store: %v", err)
+	if err := tenantService.Start(ctx); err != nil {
+		logger.Errorf("Cannot start the tenant service: %v", err)
 		panic(err)
 	}
 
@@ -156,7 +141,7 @@ func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
 		routesrepository.New(routes.FilePath(), routes.CommonFilePath()),
 		routes.Protocol(),
 	)
-	tenantController := controller.New(tenants, routeService)
+	tenantController := controller.New(tenantService, routeService)
 
 	api := app.Group("/api/v4/tenant-manager")
 	api.Get("/manage/tenants", tenantController.GetTenants)
@@ -166,15 +151,11 @@ func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
 
 	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children
 	// are both served.
-	api.Get("/watch", stream.Handle)
-	api.Get("/watch/*", stream.Handle)
+	api.Get("/watch", stompServer.Handle)
+	api.Get("/watch/*", stompServer.Handle)
+}
 
-	// Closing the sessions before the server stops lets a client see the close and reconnect, instead of waiting on a
-	// socket that is about to be dropped.
-	shutdownHooks = append(shutdownHooks, stream.Close)
-
-	// There is no site-management API any more. Keep the old prefix from falling through to a config-server
-	// application named "api".
+func registerRemovedSiteManagementPaths(app *fiber.App) {
 	notProvided := func(c fiber.Ctx) error {
 		return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "This site-management endpoint is not provided"})
 	}

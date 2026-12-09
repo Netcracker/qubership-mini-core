@@ -1,4 +1,4 @@
-package watcher
+package repository
 
 import (
 	"context"
@@ -25,10 +25,10 @@ func TestLoad(t *testing.T) {
 }
 
 func TestLoadMissingFile(t *testing.T) {
-	_, err := New(filepath.Join(t.TempDir(), "absent.json")).Load()
+	tenants, err := New(filepath.Join(t.TempDir(), "absent.json")).Load()
 
-	require.Error(t, err)
-	assert.True(t, missing(err), "a tenants file that is not mounted is a normal state")
+	require.NoError(t, err, "a tenants file that is not mounted is a normal state")
+	assert.Empty(t, tenants)
 }
 
 func TestLoadReportsARealReadFailure(t *testing.T) {

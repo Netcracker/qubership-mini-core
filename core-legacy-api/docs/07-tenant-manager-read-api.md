@@ -141,8 +141,8 @@ In declarative tenant mode the chart also mounts the `tenant-manager-configs` Co
 `/etc/tenant-manager-configs`. The route reads use `common-external-routes.json` from it. It is rendered by this chart
 and optional like the tenants volume.
 
-The service reads `/etc/tenants/tenants.json`. The path is fixed in the code; the chart sets no value for it and there
-is no property to override.
+The service reads the file named by the `declarative.tenant.file` property, `/etc/tenants/tenants.json` in
+`application.yaml`, which is where the chart mounts it. The chart sets no value for it.
 
 ### Declarative tenant mode
 

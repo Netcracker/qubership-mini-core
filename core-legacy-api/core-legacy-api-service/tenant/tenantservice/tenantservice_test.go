@@ -1,4 +1,4 @@
-package store
+package tenantservice
 
 import (
 	"context"
@@ -47,7 +47,7 @@ func (f *fakeSnapshots) Start(_ context.Context, receive func([]*model.Tenant)) 
 
 func newStore(tenantList ...*model.Tenant) *Store {
 	store := New(&fakeSnapshots{tenants: tenantList})
-	store.Update(tenantList)
+	store.update(tenantList)
 	return store
 }
 
@@ -76,7 +76,7 @@ func TestStartFollowsTheSnapshots(t *testing.T) {
 	store.Subscribe(func(tenants []*model.Tenant) { told = append(told, tenants) })
 
 	require.NoError(t, store.Start(context.Background()))
-	require.NotNil(t, snapshots.receive, "the watcher is given the store's Update")
+	require.NotNil(t, snapshots.receive, "the watcher is given the store's update")
 
 	snapshots.receive([]*model.Tenant{{Name: "only"}})
 
@@ -142,7 +142,7 @@ func TestUpdateTellsTheSubscriber(t *testing.T) {
 	var told []*model.Tenant
 	store.Subscribe(func(tenants []*model.Tenant) { told = tenants })
 
-	store.Update(twoTenants)
+	store.update(twoTenants)
 
 	require.Len(t, told, 2)
 	assert.Equal(t, "probe", told[1].Name)
@@ -151,7 +151,7 @@ func TestUpdateTellsTheSubscriber(t *testing.T) {
 func TestUpdateWithoutASubscriber(t *testing.T) {
 	store := New(&fakeSnapshots{})
 
-	store.Update(twoTenants) // nobody asked to hear about it yet
+	store.update(twoTenants) // nobody asked to hear about it yet
 
 	assert.Len(t, store.List(), 2)
 }
@@ -160,7 +160,7 @@ func TestUpdateCopiesTheSlice(t *testing.T) {
 	store := New(&fakeSnapshots{})
 
 	next := []*model.Tenant{defaultTenant, probeTenant}
-	store.Update(next)
+	store.update(next)
 	next[0] = nil
 
 	assert.Equal(t, "default", store.List()[0].Name, "the caller's slice is not the one served")
@@ -187,7 +187,7 @@ func TestListIsACopy(t *testing.T) {
 
 	assert.Equal(t, "default", store.List()[0].Name, "a caller cannot change the slice the store serves")
 
-	store.Update([]*model.Tenant{{Name: "only"}})
+	store.update([]*model.Tenant{{Name: "only"}})
 	assert.Len(t, listed, 2, "a list taken before the swap keeps its tenants")
 }
 
@@ -262,7 +262,7 @@ func TestByDNSPrefersTheNameOverTheDomainName(t *testing.T) {
 	assert.Equal(t, "a", tenant.ExternalID, "a name match wins even when a later entry carries the value as a domainName")
 }
 
-func TestLastEntryWinsForADuplicateKey(t *testing.T) {
+func TestFirstEntryWinsForADuplicateKey(t *testing.T) {
 	store := newStore(
 		&model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first"},
 		&model.Tenant{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "second"},
@@ -270,5 +270,5 @@ func TestLastEntryWinsForADuplicateKey(t *testing.T) {
 
 	tenant, found := store.ByExternalID("38dd47ab-487f-4521-b74f-795fc41d5de0")
 	require.True(t, found)
-	assert.Equal(t, "second", tenant.Name)
+	assert.Equal(t, "first", tenant.Name)
 }
