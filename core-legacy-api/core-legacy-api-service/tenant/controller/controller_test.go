@@ -10,9 +10,17 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes"
+	routeservice "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/service"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type emptyRouteRepository struct{}
+
+func (emptyRouteRepository) Load() (routes.Routes, error) {
+	return routes.Routes{}, nil
+}
 
 const defaultTenantID = "38dd47ab-487f-4521-b74f-795fc41d5de0"
 
@@ -77,7 +85,7 @@ func (f fakeStore) ByDNS(value string) (*model.Tenant, bool) {
 func newTestApp(t *testing.T, tenants []*model.Tenant) *fiber.App {
 	t.Helper()
 
-	controller := New(fakeStore(tenants))
+	controller := New(fakeStore(tenants), routeservice.New(emptyRouteRepository{}, "https"))
 
 	app := fiber.New()
 	api := app.Group("/api/v4/tenant-manager")
@@ -113,7 +121,7 @@ func TestGetTenants(t *testing.T) {
 	var received []map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(body), &received))
 	require.Len(t, received, 2)
-	assert.Len(t, received[0], 5, "every tenant carries exactly the five served fields")
+	assert.Len(t, received[0], 7, "every tenant carries the five tenant fields and the route data")
 }
 
 func TestGetTenantsIgnoresSearch(t *testing.T) {

@@ -22,6 +22,9 @@ import (
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/repository"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes"
+	routesrepository "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/repository"
+	routeservice "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/service"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
@@ -72,33 +75,7 @@ func RunService() {
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
-	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
-		tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
-		tenantService := tenantservice.New(repository.New(tenantsFilepath))
-		stompServer := stomp.New(tenantService)
-
-		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
-		// client that connects right after startup is served real tenants, and every later snapshot travels from the
-		// watcher through the store into the stream. A broken mount stops the process here rather than serving a tenant
-		// list the file contradicts.
-		if err := tenantService.Start(ctx); err != nil {
-			logger.Errorf("Cannot start the tenant store: %v", err)
-			panic(err)
-		}
-
-		tenantController := controller.New(tenantService)
-
-		api := app.Group("/api/v4/tenant-manager")
-		api.Get("/manage/tenants", tenantController.GetTenants)
-		api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
-		api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
-		api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
-
-		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
-		// children are both served.
-		api.Get("/watch", stompServer.Handle)
-		api.Get("/watch/*", stompServer.Handle)
-	}
+	registerDeclarativeAPIs(app, ctx)
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
@@ -134,6 +111,56 @@ func RunService() {
 	registerShutdownHooks()
 
 	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
+}
+
+// registerDeclarativeAPIs serves the tenant-manager read API and starts the tenant service and stream, when
+// DECLARATIVE_TENANT_ENABLED is true. There is no site-management API; the tenant responses carry its route data.
+func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
+	// There is no site-management API any more. Keep the old prefix from falling through to a config-server
+	// application named "api", whether declarative tenant mode is on or off.
+	registerRemovedSiteManagementPaths(app)
+
+	if !configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		return
+	}
+
+	tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
+	tenantService := tenantservice.New(repository.New(tenantsFilepath))
+	stompServer := stomp.New(tenantService)
+
+	// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a client
+	// that connects right after startup is served real tenants, and every later snapshot travels from the watcher
+	// through the service into the stream. A broken mount stops the process here rather than serving a tenant list the
+	// file contradicts.
+	if err := tenantService.Start(ctx); err != nil {
+		logger.Errorf("Cannot start the tenant service: %v", err)
+		panic(err)
+	}
+
+	routeService := routeservice.New(
+		routesrepository.New(routes.FilePath(), routes.CommonFilePath()),
+		routes.Protocol(),
+	)
+	tenantController := controller.New(tenantService, routeService)
+
+	api := app.Group("/api/v4/tenant-manager")
+	api.Get("/manage/tenants", tenantController.GetTenants)
+	api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+	api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+	api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+
+	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children
+	// are both served.
+	api.Get("/watch", stompServer.Handle)
+	api.Get("/watch/*", stompServer.Handle)
+}
+
+func registerRemovedSiteManagementPaths(app *fiber.App) {
+	notProvided := func(c fiber.Ctx) error {
+		return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "This site-management endpoint is not provided"})
+	}
+	app.All("/api/v1", notProvided)
+	app.All("/api/v1/*", notProvided)
 }
 
 func registerShutdownHooks() {

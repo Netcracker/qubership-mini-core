@@ -17,7 +17,7 @@ const docTemplate = `{
     "paths": {
         "/api/v4/tenant-manager/manage/tenants": {
             "get": {
-                "description": "Returns every tenant of the mounted tenants file. The search and routes parameters are accepted for\ncompatibility and do not filter the response: every tenant is reported as ACTIVE.",
+                "description": "Returns every tenant of the mounted tenants file. The search parameter is accepted for compatibility.\nServices are included; routes=true also fills the per-tenant routes list.",
                 "produces": [
                     "application/json"
                 ],
@@ -34,9 +34,15 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Ignored, accepted for compatibility",
+                        "description": "Include the trusted hosts of each tenant",
                         "name": "routes",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "URL scheme for the services",
+                        "name": "X-Forwarded-Proto",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -45,7 +51,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant"
+                                "$ref": "#/definitions/tenant_controller.TenantView"
                             }
                         }
                     }
@@ -54,7 +60,7 @@ const docTemplate = `{
         },
         "/api/v4/tenant-manager/manage/tenants/{objectId}": {
             "get": {
-                "description": "Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a\nUUID for compatibility with tenant-manager; the tenant data itself carries no objectId.",
+                "description": "Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a\nUUID for compatibility with tenant-manager. The response carries the tenant's services and trusted hosts.\nThe tenant data itself carries no objectId.",
                 "produces": [
                     "application/json"
                 ],
@@ -69,13 +75,19 @@ const docTemplate = `{
                         "name": "objectId",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "URL scheme for the services",
+                        "name": "X-Forwarded-Proto",
+                        "in": "header"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "The tenant",
                         "schema": {
-                            "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant"
+                            "$ref": "#/definitions/tenant_controller.TenantView"
                         }
                     },
                     "400": {
@@ -1009,26 +1021,6 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant": {
-            "type": "object",
-            "properties": {
-                "domainName": {
-                    "type": "string"
-                },
-                "externalId": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "namespace": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
         "model.Environment": {
             "type": "object",
             "properties": {
@@ -1069,6 +1061,52 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "tenant_controller.Service": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "tenant_controller.TenantView": {
+            "type": "object",
+            "properties": {
+                "domainName": {
+                    "type": "string"
+                },
+                "externalId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "routes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "services": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/tenant_controller.Service"
+                    }
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },

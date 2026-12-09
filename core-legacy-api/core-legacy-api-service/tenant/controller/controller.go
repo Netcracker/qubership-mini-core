@@ -3,11 +3,13 @@ package controller
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	routeservice "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/service"
 )
 
 // logger is the package's only logger.
@@ -20,6 +22,22 @@ type TenantStore interface {
 	ByDNS(value string) (*model.Tenant, bool)
 }
 
+// Service is one entry of a tenant's services list. ID identifies the service: the Control Panel matches it against the
+// service name (for example "service-portal") to find the URL of a portal.
+type Service struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// TenantView is the tenant-manager response shape. It adds the route data that site-management used to provide:
+// the tenant's services and trusted hosts.
+type TenantView struct {
+	model.Tenant
+	Services []Service `json:"services"`
+	Routes   []string  `json:"routes"`
+}
+
 // tenantNameNotFound is the body tenant-manager answers when its id matches no tenant.
 const tenantNameNotFound = "There is no tenant with such id"
 
@@ -27,29 +45,43 @@ const tenantNameNotFound = "There is no tenant with such id"
 // annotated with application/json, while the body is written as a raw string by JAX-RS.
 const tenantNameContentType = "application/json;charset=UTF-8"
 
-// Controller serves the read-only tenant-manager API.
+// Controller serves the read-only tenant-manager API. The route rules live in tenant/routes/service; this type only
+// translates HTTP.
 type Controller struct {
 	tenants TenantStore
+	routes  *routeservice.Service
 }
 
-func New(tenants TenantStore) *Controller {
-	return &Controller{tenants: tenants}
+func New(tenants TenantStore, routes *routeservice.Service) *Controller {
+	return &Controller{tenants: tenants, routes: routes}
 }
 
 // GetTenants godoc
 // @Summary Get the tenant list
-// @Description Returns every tenant of the mounted tenants file. The search and routes parameters are accepted for
-// @Description compatibility and do not filter the response: every tenant is reported as ACTIVE.
+// @Description Returns every tenant of the mounted tenants file. The search parameter is accepted for compatibility.
+// @Description Services are included; routes=true also fills the per-tenant routes list.
 // @Tags Tenant Manager
 // @Produce application/json
 // @Param search query string false "Ignored, accepted for compatibility"
-// @Param routes query boolean false "Ignored, accepted for compatibility"
-// @Success 200 {array} model.Tenant "All tenants"
+// @Param routes query boolean false "Include the trusted hosts of each tenant"
+// @Param X-Forwarded-Proto header string false "URL scheme for the services"
+// @Success 200 {array} TenantView "All tenants"
 // @Router /api/v4/tenant-manager/manage/tenants [get]
 func (ctrl *Controller) GetTenants(c fiber.Ctx) error {
 	tenants := ctrl.tenants.List()
-	logger.DebugC(c.Context(), "Returning %d tenants", len(tenants))
-	return c.Status(http.StatusOK).JSON(tenants)
+	includeRoutes := c.Query("routes") == "true"
+	protocol := requestProtocol(c)
+
+	views := make([]TenantView, 0, len(tenants))
+	for _, tenant := range tenants {
+		view, err := ctrl.view(tenant, protocol, includeRoutes)
+		if err != nil {
+			return routeError(c, err)
+		}
+		views = append(views, view)
+	}
+	logger.DebugC(c.Context(), "Returning %d tenants", len(views))
+	return c.Status(http.StatusOK).JSON(views)
 }
 
 // invalidObjectID is the body tenant-manager answers when the path value is not a UUID.
@@ -60,11 +92,13 @@ type invalidObjectID struct {
 // GetTenantByExternalID godoc
 // @Summary Get one tenant
 // @Description Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a
-// @Description UUID for compatibility with tenant-manager; the tenant data itself carries no objectId.
+// @Description UUID for compatibility with tenant-manager. The response carries the tenant's services and trusted hosts.
+// @Description The tenant data itself carries no objectId.
 // @Tags Tenant Manager
 // @Produce application/json
 // @Param objectId path string true "Tenant externalId"
-// @Success 200 {object} model.Tenant "The tenant"
+// @Param X-Forwarded-Proto header string false "URL scheme for the services"
+// @Success 200 {object} TenantView "The tenant"
 // @Failure 400 {object} invalidObjectID "ObjectId is not a UUID"
 // @Failure 404 {string} string "No tenant with that identifier"
 // @Router /api/v4/tenant-manager/manage/tenants/{objectId} [get]
@@ -86,7 +120,11 @@ func (ctrl *Controller) GetTenantByExternalID(c fiber.Ctx) error {
 			SendString(fmt.Sprintf("Tenant with objectId = %s was not found", objectID))
 	}
 
-	return c.Status(http.StatusOK).JSON(tenant)
+	view, err := ctrl.view(tenant, requestProtocol(c), true)
+	if err != nil {
+		return routeError(c, err)
+	}
+	return c.Status(http.StatusOK).JSON(view)
 }
 
 // FindTenantIDByDNS godoc
@@ -139,6 +177,39 @@ func (ctrl *Controller) GetTenantNameByExternalID(c fiber.Ctx) error {
 	}
 
 	return c.Status(http.StatusOK).SendString(tenant.Name)
+}
+
+func (ctrl *Controller) view(tenant *model.Tenant, protocol string, includeRoutes bool) (TenantView, error) {
+	data, err := ctrl.routes.View(tenant.ExternalID, protocol, includeRoutes)
+	if err != nil {
+		return TenantView{}, err
+	}
+	return TenantView{
+		Tenant:   *tenant,
+		Services: toServices(data.Services),
+		Routes:   data.Routes,
+	}, nil
+}
+
+func toServices(entries []routeservice.Entry) []Service {
+	services := make([]Service, 0, len(entries))
+	for _, entry := range entries {
+		services = append(services, Service{ID: entry.ID, Name: entry.Name, URL: entry.URL})
+	}
+	return services
+}
+
+func requestProtocol(c fiber.Ctx) string {
+	return forwardedProtocol(c.Get("X-Forwarded-Proto"))
+}
+
+func forwardedProtocol(header string) string {
+	return strings.TrimSpace(strings.Split(strings.ToLower(header), ",")[0])
+}
+
+func routeError(c fiber.Ctx, err error) error {
+	logger.Errorf("Cannot serve tenant route data: %v", err)
+	return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 }
 
 // sendEmptyNotFound answers 404 with no body at all. SendString is used rather than SendStatus, which would write the

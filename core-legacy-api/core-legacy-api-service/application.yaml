@@ -12,3 +12,12 @@ baseline.fetch.properties: tenant.default.id,bss.tenant.default-id
 
 # Where the chart mounts the tenants ConfigMap. Read only with declarative.tenant.enabled.
 declarative.tenant.file: /etc/tenants/tenants.json
+
+# Routes served by the tenant-manager read API, read on every request. The environment variable TENANT_ROUTES_FILE
+# overrides this value, and the file itself is optional. The routes file is a key of the tenants ConfigMap beside
+# tenants.json, so the Deployment mounts that ConfigMap at /etc/tenants.
+tenant.routes.file: /etc/tenants/routes.json
+
+# Common hosts, read on every request. The environment variable TENANT_COMMON_FILE overrides this value, and the file
+# itself is optional. The chart renders tenant-manager-configs and mounts it at /etc/tenant-manager-configs.
+tenant.common.file: /etc/tenant-manager-configs/common-external-routes.json
