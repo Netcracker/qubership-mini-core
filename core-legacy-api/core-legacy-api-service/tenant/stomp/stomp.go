@@ -9,7 +9,7 @@ import (
 
 	"github.com/fasthttp/websocket"
 	"github.com/go-stomp/stomp/v3/server/client"
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/utils"
@@ -155,14 +155,14 @@ func (s *Server) remove(session subscriber) {
 
 // Handle is the tenant change stream. It has no Swagger entry: the operation is a WebSocket upgrade, not a request a
 // Swagger UI can send.
-func (s *Server) Handle(c fiber.Ctx) error {
-	if !websocket.FastHTTPIsWebSocketUpgrade(c.RequestCtx()) {
+func (s *Server) Handle(c *fiber.Ctx) error {
+	if !websocket.FastHTTPIsWebSocketUpgrade(c.Context()) {
 		return c.Status(fiber.StatusBadRequest).SendString(`"Connection" header must be "Upgrade"`)
 	}
 
 	// The handler runs after this one returns, when Fiber has already released c; the fasthttp context itself lives
 	// until the hijacked connection is done, so it is taken here.
-	ctx := c.RequestCtx()
+	ctx := c.Context()
 	upgrader := websocket.FastHTTPUpgrader{}
 	return upgrader.Upgrade(ctx, func(ws *websocket.Conn) { s.serve(ctx, ws) })
 }

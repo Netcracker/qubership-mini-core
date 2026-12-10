@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/utils/v2"
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/utils"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/model"
 
@@ -619,13 +619,29 @@ func forceSingleQuotes(node *yaml.Node) {
 	}
 }
 
-func GetFiberParam(fiberCtx fiber.Ctx, paramName string) string {
+func GetFiberParam(fiberCtx *fiber.Ctx, paramName string) string {
 	paramValue := fiberCtx.Params(paramName)
 	unescapedStr, err := url.PathUnescape(paramValue)
 	if err != nil {
 		return utils.CopyString(paramValue)
 	}
 	return utils.CopyString(unescapedStr)
+}
+
+// parseJSONBody decodes the request body as JSON when its media type is a JSON one, including the vendor "+json" types,
+// and refuses any other media type, or none, with 400. Fiber v2's BodyParser reads a body whatever its media type, so on
+// v2 the check has to be made here.
+func parseJSONBody(c *fiber.Ctx, out any) error {
+	mediaType := strings.ToLower(c.Get(fiber.HeaderContentType))
+	mimeType := strings.TrimSpace(mediaType)
+	if idx := strings.IndexByte(mimeType, ';'); idx >= 0 {
+		mimeType = strings.TrimSpace(mimeType[:idx])
+	}
+	isJSON := mimeType == "application/json" || mimeType == "text/json" || (mimeType != "" && strings.HasSuffix(mimeType, "+json"))
+	if !isJSON {
+		return fiber.ErrUnsupportedMediaType
+	}
+	return c.BodyParser(out)
 }
 
 func propertyValuesAsText(rawProperties map[string]json.RawMessage) (map[string]string, error) {
