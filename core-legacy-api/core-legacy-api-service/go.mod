@@ -7,8 +7,8 @@ require (
 	github.com/gofiber/utils/v2 v2.6.6
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/consul/api v1.35.1
-	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.0
-	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3 v3.0.0-20261210061849-3f5aa0729a89
+	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.1
+	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3 v3.0.0
 	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.0
 	github.com/netcracker/qubership-core-lib-go/v3 v3.16.1
 	github.com/stretchr/testify v1.12.1
@@ -90,7 +90,7 @@ require (
 	github.com/moby/term v0.5.2 // indirect
 	github.com/molecule-man/go-brrr v1.3.2-0.20261101111244-7f3bd1ff320b // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.0 // indirect
+	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.1 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/openzipkin/zipkin-go v0.4.3 // indirect
@@ -115,7 +115,7 @@ require (
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0 // indirect
 	go.opentelemetry.io/contrib/propagators/b3 v1.48.0 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
-	go.opentelemetry.io/otel/exporters/zipkin v1.47.0 // indirect
+	go.opentelemetry.io/otel/exporters/zipkin v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
