@@ -13,6 +13,7 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/utils"
+	"github.com/valyala/fasthttp"
 )
 
 // logger is the package's only logger.
@@ -163,8 +164,25 @@ func (s *Server) Handle(c *fiber.Ctx) error {
 	// The handler runs after this one returns, when Fiber has already released c; the fasthttp context itself lives
 	// until the hijacked connection is done, so it is taken here.
 	ctx := c.Context()
-	upgrader := websocket.FastHTTPUpgrader{}
+	// Every origin is accepted, as tenant-manager accepts it: it never looks at the Origin header, and this stream is
+	// read-only. Without this the upgrader applies its same-origin default and refuses a client that sits behind the
+	// gateway, because the Origin it sends is the page's and never the host it dials.
+	upgrader := websocket.FastHTTPUpgrader{
+		CheckOrigin: func(*fasthttp.RequestCtx) bool { return true },
+	}
 	return upgrader.Upgrade(ctx, func(ws *websocket.Conn) { s.serve(ctx, ws) })
+}
+
+// sockjsInfo is the SockJS info body as tenant-manager's stomp-ws-server sends it: the clients read only websocket, and
+// WebSocket is the only transport this endpoint offers.
+const sockjsInfo = `{"websocket":true}`
+
+// Info answers the SockJS info request. A SockJS client such as Spring's SockJsClient sends it before it opens the
+// WebSocket and fails the connection when it does not get this answer, so it is served without the upgrade headers that
+// Handle requires. Like Handle it has no Swagger entry: it belongs to the SockJS handshake, not to the tenant API.
+func (s *Server) Info(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSON)
+	return c.Status(fiber.StatusOK).SendString(sockjsInfo)
 }
 
 // serve runs one connection: the engine reads and writes the socket, the dispatcher turns its requests into

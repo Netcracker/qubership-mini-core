@@ -129,6 +129,89 @@ path is `scheme://host/`.
 The tenants file and the common-hosts file are optional: without them every services and routes list is empty. A changed
 ConfigMap is served as soon as the kubelet publishes it.
 
+## Find a tenant by DNS name
+
+`GET /api/v4/tenant-manager/registration/tenants?dns={dns}` answers `text/plain` with the bare `externalId`: no quotes,
+no newline. The value is compared, ignoring case, against `name` first and `domainName` second; `namespace` is not
+matched. The value does not have to be a hostname.
+
+```
+$ curl -s 'localhost:8080/api/v4/tenant-manager/registration/tenants?dns=api-spec-probe'
+1eb04a1e-80da-413a-af2d-628960becca7
+```
+
+No match, an empty or absent `dns`, and a matched tenant without an `externalId` all answer `404` with an empty body.
+
+## Get a tenant name
+
+`GET /api/v4/tenant-manager/registration/tenants/{id}/name` matches `id` against `externalId`, ignoring case, and
+answers with the tenant's `name` as a raw string: no quotes, no newline, no JSON encoding.
+
+```
+$ curl -s localhost:8080/api/v4/tenant-manager/registration/tenants/38dd47ab-487f-4521-b74f-795fc41d5de0/name
+default
+```
+
+identity-provider is the consumer: it builds the realm-to-tenant-name cache at startup and resolves a realm again on a
+cache miss, with this path through the internal gateway.
+
+The answer carries tenant-manager's own content type, `application/json;charset=UTF-8`, although the body is not valid
+JSON: it is the bare string tenant-manager returns, and clients read it as text.
+
+An `id` that matches no tenant, and one that is not a UUID at all, answer `404` with tenant-manager's message:
+
+```
+$ curl -s localhost:8080/api/v4/tenant-manager/registration/tenants/11111111-1111-1111-1111-111111111111/name
+There is no tenant with such id
+```
+
+## Change stream
+
+`GET /api/v4/tenant-manager/watch` is a WebSocket carrying SockJS frames around STOMP, which is what the consumers'
+clients speak. Any path below it is accepted, because the clients append `<server>/<session>/websocket` to the URL they
+are configured with. A request without the upgrade headers answers `400`.
+
+The one exception is `GET /api/v4/tenant-manager/watch/info`, the SockJS info request: it answers `200` with
+`{"websocket":true}`, as tenant-manager does. Clients that build the WebSocket URL themselves, such as the Go and MaaS
+clients, never send it; a full SockJS client such as Spring's `SockJsClient` sends it first and gives up on the connection
+when it fails.
+
+An upgrade that carries an `Origin` header is accepted whatever the header names, as tenant-manager accepts it: a
+WebSocket handshake is not subject to CORS, and tenant-manager never checks the header.
+
+The exchange is the one tenant-manager serves:
+
+| Direction | Frame |
+| --- | --- |
+| server, on upgrade | `o` |
+| client | `CONNECT` |
+| server | `CONNECTED` |
+| client | `SUBSCRIBE` to `/channels/tenants` |
+| server | `MESSAGE` with `{"type":"SUBSCRIBED","tenants":[…]}` |
+| server, on a tenants file change | `MESSAGE` with `{"type":"MODIFIED","tenants":[tenant]}` |
+| client | `DISCONNECT` with a `receipt` header |
+| server | `RECEIPT` with `receipt-id` |
+| server, while idle | `h` every 25 seconds |
+
+Three behaviours a consumer should know:
+
+- A tenant that appears is announced as `MODIFIED`, never as `CREATED`: the MaaS client drops `CREATED`, so its tenant
+  list would never gain the tenant. site-management upserts on every event that is not `DELETED`, and control-plane
+  ignores the event type altogether.
+- Nothing is announced when a tenant leaves the file, and a reload that changes nothing sends nothing. A consumer that
+  has to be sure takes the next `SUBSCRIBED` snapshot, which a reconnect always delivers.
+- A subscriber that falls behind by more than 64 events is disconnected rather than slowing the reload for everyone; its
+  client reconnects and receives a fresh snapshot.
+
+## The tenants file
+
+The file is an object with a `tenants` array and a `routes` array; the tenant entries and routes are served together.
+A tenant entry may carry the four fields of the file format; unknown keys are ignored, and a `status` key has no effect.
+The routes are described under [Route data](#route-data).
+
+The file is optional. Without it, and while it is unreadable or malformed, the service serves the tenants it loaded
+last - an empty list at startup - and the readiness probe stays green.
+
 ## Reloading
 
 The service watches the directory the tenants file lives in and re-reads it on every change, so editing the ConfigMap is

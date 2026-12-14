@@ -44,18 +44,16 @@ func New(path string) *Watcher {
 	return &Watcher{path: path}
 }
 
-var empty []*model.Tenant
-
 // Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
 // checked, filtered or reordered. The tenants are immutable once returned.
 //
-// A file that is not there is served as an empty list: for a deployment that does not mount the tenants ConfigMap that is
-// a normal state, not a failure. Every other error, a permission problem or a body that is not valid JSON, is a real one.
+// A file that is not there is no tenants, not an error: for a deployment that does not mount the tenants ConfigMap that is
+// a normal state. The list is empty rather than nil, so the API sends it as [], never as null. Every other error, a
+// permission problem or a body that is not valid JSON, is a real one.
 func (w *Watcher) Load() ([]*model.Tenant, error) {
 	data, err := os.ReadFile(w.path)
-	// treat file absence as empty table in database - no data, so empty list
 	if errors.Is(err, fs.ErrNotExist) {
-		return empty, nil
+		return []*model.Tenant{}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -152,8 +150,9 @@ func (w *Watcher) Start(ctx context.Context, receive func([]*model.Tenant)) erro
 	return nil
 }
 
-// emit reads the file and hands the whole list to receive. A file that is not there is an empty list. A file that
-// cannot be read or parsed hands nothing over, so whatever already serves the tenants keeps the previous list.
+// emit reads the file and hands the whole list to receive. A file that is not there hands over an empty list, as Load
+// reads it: the mount no longer backs any tenant. Any other read failure is reported as an error and hands nothing over,
+// so the previous list keeps being served.
 func (w *Watcher) emit(ctx context.Context, receive func([]*model.Tenant)) {
 	tenants, err := w.Load()
 	if err != nil {

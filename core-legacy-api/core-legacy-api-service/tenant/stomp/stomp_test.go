@@ -2,6 +2,7 @@ package stomp
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -82,13 +83,21 @@ func newStreamApp(t *testing.T, initial []*model.Tenant) (*fiber.App, *fakeTenan
 	t.Helper()
 
 	tenants := newFakeTenants(initial)
+	app, stream := newStreamAppOver(tenants)
+	return app, tenants, stream
+}
+
+// newStreamAppOver serves a stream over tenants on the same paths lib/runner.go registers. The stream subscribes to
+// tenants here, so a real store must be started after this, as lib/runner.go starts it.
+func newStreamAppOver(tenants TenantsService) (*fiber.App, *Server) {
 	stream := New(tenants)
 
 	app := fiber.New()
 	api := app.Group("/api/v4/tenant-manager")
+	api.Get("/watch/info", stream.Info)
 	api.Get("/watch", stream.Handle)
 	api.Get("/watch/*", stream.Handle)
-	return app, tenants, stream
+	return app, stream
 }
 
 func listen(t *testing.T, app *fiber.App) string {
@@ -190,6 +199,41 @@ func TestStreamRejectsPlainRequest(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+// A client behind the gateway sends the page's Origin, which is never the address it dials, and the stream is upgraded
+// for it: tenant-manager does not look at Origin either.
+func TestStreamAcceptsAnyOrigin(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
+	addr := listen(t, app)
+
+	header := http.Header{"Origin": []string{"http://console.example"}}
+	conn, resp, err := websocket.DefaultDialer.Dial(
+		"ws://"+addr+"/api/v4/tenant-manager/watch/000/abcdefghijklmnop/websocket", header)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = conn.Close() }()
+
+	assert.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+	assert.Equal(t, "o", readMessage(t, conn))
+}
+
+// Spring's SockJsClient sends this request before it opens the socket and gives up on the connection when it fails, so it
+// is answered without the upgrade headers, with the body tenant-manager sends.
+func TestStreamAnswersTheSockJSInfoRequest(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
+	addr := listen(t, app)
+
+	resp, err := http.Get("http://" + addr + "/api/v4/tenant-manager/watch/info")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, fiber.MIMEApplicationJSON, resp.Header.Get(fiber.HeaderContentType))
+	assert.JSONEq(t, `{"websocket":true}`, string(body))
 }
 
 func TestStreamSendsSnapshotAndModifications(t *testing.T) {
