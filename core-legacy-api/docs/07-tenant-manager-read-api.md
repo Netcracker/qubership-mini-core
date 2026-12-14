@@ -114,6 +114,11 @@ There is no tenant with such id
 clients speak. Any path below it is accepted, because the clients append `<server>/<session>/websocket` to the URL they
 are configured with. A request without the upgrade headers answers `400`.
 
+The one exception is `GET /api/v4/tenant-manager/watch/info`, the SockJS info request: it answers `200` with
+`{"websocket":true}`, as tenant-manager does. Clients that build the WebSocket URL themselves, such as the Go and MaaS
+clients, never send it; a full SockJS client such as Spring's `SockJsClient` sends it first and gives up on the connection
+when it fails.
+
 The exchange is the one tenant-manager serves:
 
 | Direction | Frame |

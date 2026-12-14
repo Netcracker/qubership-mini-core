@@ -96,7 +96,9 @@ func RunService() {
 		api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
 
 		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
-		// children are both served.
+		// children are both served. A SockJS client asks for /info before it opens the socket; that path comes first,
+		// because Fiber matches in registration order and the wildcard would answer it as a failed upgrade.
+		api.Get("/watch/info", stompServer.Info)
 		api.Get("/watch", stompServer.Handle)
 		api.Get("/watch/*", stompServer.Handle)
 	}

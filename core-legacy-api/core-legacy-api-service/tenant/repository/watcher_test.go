@@ -32,6 +32,7 @@ func TestLoadTreatsAMissingFileAsNoTenants(t *testing.T) {
 	tenants, err := New(filepath.Join(t.TempDir(), "absent.json")).Load()
 
 	require.NoError(t, err)
+	require.NotNil(t, tenants, "no tenants is an empty list, which the API sends as [], never as null")
 	assert.Empty(t, tenants)
 }
 
@@ -181,7 +182,9 @@ func TestStartDeliversNoTenantsWhenTheFileIsRemoved(t *testing.T) {
 
 	require.NoError(t, os.Remove(path))
 
-	assert.Empty(t, receive(t, delivered), "a file that is gone means no tenants")
+	tenants := receive(t, delivered)
+	require.NotNil(t, tenants, "no tenants is an empty list, which the API sends as [], never as null")
+	assert.Empty(t, tenants, "a file that is gone means no tenants")
 }
 
 func TestStartStopsOnCancellation(t *testing.T) {
