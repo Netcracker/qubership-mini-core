@@ -24,6 +24,11 @@ A request to those paths that does not ask for an upgrade SHALL answer `400`.
 - **WHEN** the path is requested without the upgrade headers
 - **THEN** the response is `400` and no session is created
 
+#### Scenario: Cross-origin upgrade
+
+- **WHEN** a client requests the stream with the upgrade headers and an `Origin` that is not the host it dials
+- **THEN** the connection is upgraded and the session starts, because tenant-manager does not check `Origin` either
+
 ### Requirement: SockJS info request
 
 `GET /api/v4/tenant-manager/watch/info` SHALL answer `200` with `{"websocket":true}` without the upgrade headers, as
