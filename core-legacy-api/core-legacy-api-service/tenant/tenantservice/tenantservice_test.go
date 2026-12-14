@@ -2,6 +2,7 @@ package tenantservice
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"testing"
@@ -154,7 +155,26 @@ func TestList(t *testing.T) {
 }
 
 func TestListOfEmptyStore(t *testing.T) {
-	assert.Empty(t, New(&fakeSnapshots{}).List())
+	tenants := New(&fakeSnapshots{}).List()
+
+	require.NotNil(t, tenants, "an empty store serves an empty list, which the API sends as [], never as null")
+	assert.Empty(t, tenants)
+}
+
+// A snapshot of no tenants must still be a list: the list endpoint and the SUBSCRIBED event both send it, as [], and a
+// nil slice would reach both as null.
+func TestUpdateKeepsANilListEmpty(t *testing.T) {
+	store := New(&fakeSnapshots{})
+
+	var told []*model.Tenant
+	store.Subscribe(func(tenants []*model.Tenant) { told = tenants })
+
+	store.update(nil)
+
+	served, err := json.Marshal(store.List())
+	require.NoError(t, err)
+	assert.Equal(t, "[]", string(served))
+	assert.NotNil(t, told, "the subscriber is handed the same empty list")
 }
 
 func TestByExternalID(t *testing.T) {

@@ -40,7 +40,7 @@ func New(snapshots Repository) *Store {
 		repository: snapshots,
 		subscriber: func(tenants []*model.Tenant) {},
 	}
-	store.current.Store(new([]*model.Tenant))
+	store.current.Store(&[]*model.Tenant{})
 	return store
 }
 
@@ -68,8 +68,13 @@ func (s *Store) Start(ctx context.Context) error {
 	return nil
 }
 
-// Update takes a new snapshot: it replaces the served tenants and hands the same list to the subscriber.
+// Update takes a new snapshot: it replaces the served tenants and hands the same list to the subscriber. A nil list is
+// kept as an empty one, so List never returns nil: the list endpoint and the SUBSCRIBED event both read it, and both must
+// send [] rather than null.
 func (s *Store) update(next []*model.Tenant) {
+	if next == nil {
+		next = []*model.Tenant{}
+	}
 	s.current.Store(&next)
 	s.subscriber(next)
 }

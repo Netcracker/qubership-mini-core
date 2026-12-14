@@ -167,6 +167,18 @@ func (s *Server) Handle(c *fiber.Ctx) error {
 	return upgrader.Upgrade(ctx, func(ws *websocket.Conn) { s.serve(ctx, ws) })
 }
 
+// sockjsInfo is the SockJS info body as tenant-manager's stomp-ws-server sends it: the clients read only websocket, and
+// WebSocket is the only transport this endpoint offers.
+const sockjsInfo = `{"websocket":true}`
+
+// Info answers the SockJS info request. A SockJS client such as Spring's SockJsClient sends it before it opens the
+// WebSocket and fails the connection when it does not get this answer, so it is served without the upgrade headers that
+// Handle requires. Like Handle it has no Swagger entry: it belongs to the SockJS handshake, not to the tenant API.
+func (s *Server) Info(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSON)
+	return c.Status(fiber.StatusOK).SendString(sockjsInfo)
+}
+
 // serve runs one connection: the engine reads and writes the socket, the dispatcher turns its requests into
 // subscriptions, and the session's writer drains the queue this server fills.
 //
