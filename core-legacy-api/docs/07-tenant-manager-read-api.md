@@ -119,6 +119,9 @@ The one exception is `GET /api/v4/tenant-manager/watch/info`, the SockJS info re
 clients, never send it; a full SockJS client such as Spring's `SockJsClient` sends it first and gives up on the connection
 when it fails.
 
+An upgrade that carries an `Origin` header is accepted whatever the header names, as tenant-manager accepts it: a
+WebSocket handshake is not subject to CORS, and tenant-manager never checks the header.
+
 The exchange is the one tenant-manager serves:
 
 | Direction | Frame |

@@ -201,6 +201,24 @@ func TestStreamRejectsPlainRequest(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
+// A client behind the gateway sends the page's Origin, which is never the address it dials, and the stream is upgraded
+// for it: tenant-manager does not look at Origin either.
+func TestStreamAcceptsAnyOrigin(t *testing.T) {
+	app, _, _ := newStreamApp(t, twoTenants)
+	addr := listen(t, app)
+
+	header := http.Header{"Origin": []string{"http://console.example"}}
+	conn, resp, err := websocket.DefaultDialer.Dial(
+		"ws://"+addr+"/api/v4/tenant-manager/watch/000/abcdefghijklmnop/websocket", header)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = conn.Close() }()
+
+	assert.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+	assert.Equal(t, "o", readMessage(t, conn))
+}
+
 // Spring's SockJsClient sends this request before it opens the socket and gives up on the connection when it fails, so it
 // is answered without the upgrade headers, with the body tenant-manager sends.
 func TestStreamAnswersTheSockJSInfoRequest(t *testing.T) {
