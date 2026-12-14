@@ -34,14 +34,32 @@ func TestLoadAbsentFileIsEmpty(t *testing.T) {
 	assert.Empty(t, routes.Routes)
 }
 
+func TestLoadReadsRoutesBesideTenants(t *testing.T) {
+	routes, err := load(writeFile(t, "tenants.json", `{
+		"tenants": [{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"}],
+		"routes": [{"id": "public-gateway-service", "host": "pgw.example.com"}]
+	}`))
+
+	require.NoError(t, err)
+	require.Len(t, routes.Routes, 1)
+	assert.Equal(t, "public-gateway-service", routes.Routes[0].ID)
+}
+
+func TestLoadTheOlderTenantsArrayHasNoRoutes(t *testing.T) {
+	routes, err := load(writeFile(t, "tenants.json", `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}]`))
+
+	require.NoError(t, err)
+	assert.Empty(t, routes.Routes)
+}
+
 func TestLoadMalformedFileFails(t *testing.T) {
-	_, err := load(writeFile(t, "routes.json", `{"routes": [`))
+	_, err := load(writeFile(t, "tenants.json", `{"routes": [`))
 
 	assert.Error(t, err)
 }
 
 func TestLoadDropsRoutesThatCannotBeServed(t *testing.T) {
-	routes, err := load(writeFile(t, "routes.json", `{"routes": [
+	routes, err := load(writeFile(t, "tenants.json", `{"routes": [
 		{"id": "kept", "host": "kept.example.com"},
 		{"id": "no-host"},
 		{"host": "no-id.example.com"}
@@ -53,7 +71,7 @@ func TestLoadDropsRoutesThatCannotBeServed(t *testing.T) {
 }
 
 func TestLoadNameDefaultsToID(t *testing.T) {
-	routes, err := load(writeFile(t, "routes.json", sampleRoutes))
+	routes, err := load(writeFile(t, "tenants.json", sampleRoutes))
 
 	require.NoError(t, err)
 	assert.Equal(t, "domain-resolver-frontend", routes.Routes[1].Name)
@@ -62,7 +80,7 @@ func TestLoadNameDefaultsToID(t *testing.T) {
 
 func TestRepositoryLoadCombinesRoutesAndCommonHosts(t *testing.T) {
 	routes, err := New(
-		writeFile(t, "routes.json", sampleRoutes),
+		writeFile(t, "tenants.json", sampleRoutes),
 		writeFile(t, "common-external-routes.json", `["ui.example.com"]`),
 	).Load()
 

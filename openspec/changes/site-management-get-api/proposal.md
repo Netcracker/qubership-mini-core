@@ -17,10 +17,12 @@ it in the existing tenant-manager responses. No tenant-manager endpoint or respo
   - `GET /api/v4/tenant-manager/registration/tenants?dns={dns}`
   - `GET /api/v4/tenant-manager/registration/tenants/{id}/name`
   - `/api/v4/tenant-manager/watch`
-- Fill the existing `services` and `routes` fields in the tenant list and single-tenant responses from the mounted route
-  files. The list fills `routes` when `routes=true`; the detail read always fills it. No new endpoint is introduced.
-- Read `routes.json` and `common-external-routes.json` from the existing mounted ConfigMaps. The file-backed route
-  repository can later be replaced by a tenant-manager store without changing the API.
+- Fill the existing `services` and `routes` fields in the tenant list and single-tenant responses from the mounted
+  tenants file. The list fills `routes` when `routes=true`; the detail read always fills it. No new endpoint is
+  introduced.
+- Read the `routes` array from `tenants.json` beside the `tenants` array, and `common-external-routes.json` from the
+  existing mounted ConfigMaps. The file-backed route repository can later be replaced by a tenant-manager store without
+  changing the API.
 - Keep every endpoint open and read-only, as the tenant-manager read API is.
 - Remove the `site-management` chart resources. The tenant-manager Service and gateway routes remain unchanged.
 
@@ -42,8 +44,8 @@ operator that will own writes is a later change.
 ## Impact
 
 - `core-legacy-api/core-legacy-api-service`: remove `site`; add internal `tenant/routes` (model, service, file
-  repository and settings); extend the existing tenant controllers/models/tests; update `application.yaml` to
-  `tenant.routes.file` and `tenant.common.file` with the old keys accepted; regenerate Swagger.
+  repository and settings); extend the existing tenant controllers/models/tests; add the routes to `tenants.json` and
+  keep only `declarative.tenant.file` plus `tenant.common.file` in `application.yaml`; regenerate Swagger.
 - `core-legacy-api/docs`: fold the route data into `07-tenant-manager-read-api.md`, remove
   `08-site-management-read-api.md`, update the README.
 - `core-legacy-api/helm-templates/core-legacy-api`: remove the three site-management resources; leave the

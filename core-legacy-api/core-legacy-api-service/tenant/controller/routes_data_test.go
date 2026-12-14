@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
 	routesrepository "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/repository"
 	routeservice "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes/service"
@@ -16,6 +16,10 @@ import (
 )
 
 const routeData = `{
+	"tenants": [
+		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe"}
+	],
 	"routes": [
 		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"},
 		{"id": "domain-resolver-frontend", "host": "drf.example.com"},
@@ -25,10 +29,10 @@ const routeData = `{
 	]
 }`
 
-func newRouteTestApp(t *testing.T, routesContent, commonContent string) *fiber.App {
+func newRouteTestApp(t *testing.T, tenantsContent, commonContent string) *fiber.App {
 	t.Helper()
 	repo := routesrepository.New(
-		writeTempFile(t, "routes.json", routesContent),
+		writeTempFile(t, "tenants.json", tenantsContent),
 		writeTempFile(t, "common-external-routes.json", commonContent),
 	)
 	routeService := routeservice.New(repo, "https")

@@ -8,26 +8,26 @@ site-management. There are no site-management endpoints or Service.
 
 ## ADDED Requirements
 
-### Requirement: Routes from an optional mounted file
+### Requirement: Routes from the optional tenants file
 
-The service SHALL read the routes file at `tenant.routes.file`, default `/etc/tenants/routes.json`, on every tenant
-response that needs it. The file SHALL be optional: an absent file SHALL be empty configuration. A file that cannot be
-parsed SHALL make the tenant read answer `500` with `{"error": ...}`. The old `site.routes.file` key SHALL remain
-accepted when the new key is absent.
+The service SHALL read the `routes` array from the same `tenants.json` file as the tenants, at
+`declarative.tenant.file`, default `/etc/tenants/tenants.json`, on every tenant response that needs it. The file SHALL
+be optional: an absent file SHALL be empty configuration. A file that cannot be parsed SHALL make the tenant read answer
+`500` with `{"error": ...}`. A bare tenants array SHALL remain readable as a tenants-only file with no routes.
 
 #### Scenario: File absent
 
-- **WHEN** the routes file does not exist
+- **WHEN** the tenants file does not exist
 - **THEN** every services and routes list is empty and the status is `200`
 
-#### Scenario: Routes file malformed
+#### Scenario: Tenants file malformed
 
-- **WHEN** the routes file is not valid JSON
+- **WHEN** the tenants file is not valid JSON
 - **THEN** `GET /api/v4/tenant-manager/manage/tenants` answers `500` with an `error` body
 
 #### Scenario: File replaced
 
-- **WHEN** the routes file changes between two requests
+- **WHEN** the tenants file changes between two requests
 - **THEN** the second request is answered from the new content
 
 ### Requirement: Common hosts from an optional mounted file
@@ -44,9 +44,9 @@ SHALL remain accepted when the new key is absent.
 
 ### Requirement: Route model
 
-The routes file SHALL hold a `routes` array. Each route SHALL carry `id` and `host`; `name` SHALL default to `id`. A
-route without `id` or `host` SHALL be skipped with a warning. A route with `tenant` SHALL belong to the tenant with that
-`externalId`, compared ignoring case; a route without one SHALL be general.
+`tenants.json` SHALL hold a `tenants` array and a `routes` array in one object. Each route SHALL carry `id` and `host`;
+`name` SHALL default to `id`. A route without `id` or `host` SHALL be skipped with a warning. A route with `tenant` SHALL
+belong to the tenant with that `externalId`, compared ignoring case; a route without one SHALL be general.
 
 #### Scenario: Route without a name
 

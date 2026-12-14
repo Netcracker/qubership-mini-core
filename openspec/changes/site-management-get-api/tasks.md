@@ -4,8 +4,9 @@
 
 - [x] 1.1 Move the route model and settings from `site` to `tenant/routes`, the rules to `tenant/routes/service`, and
       keep `tenant/routes/repository` as the file source. Remove the `site` package, its controller and its service.
-- [x] 1.2 Read `tenant.routes.file` and `tenant.common.file`, still accepting `site.routes.file` and `site.common.file`;
-      keep `cloud.protocol` and make the files optional. Verify defaults and overrides in `tenant/routes/config_test.go`.
+- [x] 1.2 Read the `routes` array from `declarative.tenant.file` and the common hosts from `tenant.common.file`, still
+      accepting `site.common.file`; keep `cloud.protocol` and make the files optional. Verify defaults and overrides in
+      `tenant/routes/config_test.go` and the combined-file parsing in the route repository tests.
 
 ## 2. Fill existing tenant-manager responses
 

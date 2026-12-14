@@ -33,10 +33,11 @@ store can replace the file repository without changing the controller or API.
 
 ### D3. Files are read on every tenant response
 
-`routes.json` and `common-external-routes.json` are small and the reads are not on a hot path. Reading them on each
-request removes a second watcher and serves a changed ConfigMap immediately. An absent file is empty; a malformed file
-answers `500` for the list/detail read. `application.yaml` uses `tenant.routes.file` and `tenant.common.file`; the old
-`site.*` property names remain accepted.
+`tenants.json` and `common-external-routes.json` are small and the reads are not on a hot path. Reading them on each
+request removes a second watcher and serves a changed ConfigMap immediately. `tenants.json` holds both the `tenants`
+array and the `routes` array; there is no separate route file. An absent file is empty; a malformed file answers `500`
+for the list/detail read. `application.yaml` uses `declarative.tenant.file` and `tenant.common.file`; the old
+`site.common.file` property remains accepted for the common hosts.
 
 ### D4. Route ownership and ordering
 
@@ -47,9 +48,9 @@ from the first `X-Forwarded-Proto` value else `cloud.protocol`. Empty lists are 
 
 ### D5. List and detail behavior
 
-The list reads `routes.json` and fills `services` for every tenant; `routes=true` also fills `routes`. The single-tenant
-read fills both. This mirrors what tenant-manager did when it called site-management. The existing `search` parameter
-remains ignored, as in the mini-core read API.
+The list reads the `routes` array of `tenants.json` and fills `services` for every tenant; `routes=true` also fills
+`routes`. The single-tenant read fills both. This mirrors what tenant-manager did when it called site-management. The
+existing `search` parameter remains ignored, as in the mini-core read API.
 
 ### D6. No site-management endpoint or Service
 
@@ -64,7 +65,7 @@ and no tenant file is read.
 
 ## Risks / Trade-offs
 
-- [A malformed routes file affects the tenant list and detail, not only a separate route read.] -> Accepted: route data
+- [A malformed tenants file affects the tenant list and detail, not only a separate route read.] -> Accepted: route data
   is part of those responses, and the error names the file.
 - [The route repository is file-backed until a tenant-manager store holds routes.] -> The repository interface keeps that
   swap local.

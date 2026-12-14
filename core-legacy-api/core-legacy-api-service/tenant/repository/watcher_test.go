@@ -16,7 +16,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
-	writeFile(t, path, twoTenants)
+	writeFile(t, path, twoTenantsFile)
 
 	tenants, err := New(path).Load()
 	require.NoError(t, err)
@@ -24,6 +24,17 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, "default", tenants[0].Name)
 	assert.Equal(t, "probe", tenants[1].Name)
 	assert.Equal(t, model.StatusActive, tenants[1].Status)
+}
+
+func TestLoadKeepsReadingTheOlderTenantsArray(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	writeFile(t, path, twoTenants)
+
+	tenants, err := New(path).Load()
+
+	require.NoError(t, err)
+	require.Len(t, tenants, 2)
+	assert.Equal(t, "default", tenants[0].Name)
 }
 
 // A deployment that does not mount the ConfigMap has no file, and that is a normal state, not a failure: the repository
@@ -222,6 +233,17 @@ const twoTenants = `[
 	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
 	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
 ]`
+
+const twoTenantsFile = `{
+	"tenants": [
+		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
+		 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+	],
+	"routes": [
+		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"}
+	]
+}`
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()

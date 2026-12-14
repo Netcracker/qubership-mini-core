@@ -1,9 +1,11 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,6 +32,12 @@ type entry struct {
 	Namespace  string `json:"namespace"`
 }
 
+// document is the current tenants file shape: the tenants and their routes in one JSON object. The routes are read by
+// the routes repository; the tenant watcher only needs the "tenants" field.
+type document struct {
+	Tenants *[]entry `json:"tenants"`
+}
+
 // New returns a watcher for the tenants file at path. It touches nothing until Load or Start is called, so it cannot
 // fail.
 func New(path string) *Watcher {
@@ -53,8 +61,8 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 		return nil, err
 	}
 
-	var entries []entry
-	if err := json.Unmarshal(data, &entries); err != nil {
+	entries, err := parse(data)
+	if err != nil {
 		return nil, err
 	}
 
@@ -69,6 +77,27 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 		})
 	}
 	return tenants, nil
+}
+
+// parse accepts both file shapes: the current object with a "tenants" array beside "routes", and the older bare tenants
+// array. The old shape remains readable so an existing ConfigMap keeps working while it is migrated.
+func parse(data []byte) ([]entry, error) {
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
+		var entries []entry
+		if err := json.Unmarshal(data, &entries); err != nil {
+			return nil, err
+		}
+		return entries, nil
+	}
+
+	var file document
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, err
+	}
+	if file.Tenants == nil {
+		return nil, fmt.Errorf("tenants key is required")
+	}
+	return *file.Tenants, nil
 }
 
 // Start follows the file and calls receive with the whole tenant list on every change, until ctx is cancelled. It

@@ -7,11 +7,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/health"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/tracing"
-	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3"
-	"github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3/server"
+	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2"
+	"github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2/server"
 	"github.com/netcracker/qubership-core-lib-go-rest-utils/v2/consul-propertysource"
 	"github.com/netcracker/qubership-core-lib-go-rest-utils/v2/podsecrets-propertysource"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
@@ -60,6 +60,7 @@ func RunService() {
 	}
 
 	app, err := fiberserver.New(fiber.Config{
+		Network:      fiber.NetworkTCP,
 		ErrorHandler: config.FiberErrorHandler,
 	}).
 		WithPrometheus("/prometheus").
@@ -79,7 +80,7 @@ func RunService() {
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
-	app.Get("/swagger-ui/swagger.json", func(ctx fiber.Ctx) error {
+	app.Get("/swagger-ui/swagger.json", func(ctx *fiber.Ctx) error {
 		ctx.Set("Content-Type", "application/json")
 		return ctx.Status(http.StatusOK).SendString(docs.SwaggerInfo.ReadDoc())
 	})
@@ -110,7 +111,7 @@ func RunService() {
 
 	registerShutdownHooks()
 
-	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
+	server.StartServer(app, "http.server.bind")
 }
 
 // registerDeclarativeAPIs serves the tenant-manager read API and starts the tenant service and stream, when
@@ -138,7 +139,7 @@ func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
 	}
 
 	routeService := routeservice.New(
-		routesrepository.New(routes.FilePath(), routes.CommonFilePath()),
+		routesrepository.New(tenantsFilepath, routes.CommonFilePath()),
 		routes.Protocol(),
 	)
 	tenantController := controller.New(tenantService, routeService)
@@ -156,7 +157,7 @@ func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
 }
 
 func registerRemovedSiteManagementPaths(app *fiber.App) {
-	notProvided := func(c fiber.Ctx) error {
+	notProvided := func(c *fiber.Ctx) error {
 		return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "This site-management endpoint is not provided"})
 	}
 	app.All("/api/v1", notProvided)
@@ -191,11 +192,11 @@ func registerProbeEndpoints(app *fiber.App, healthService, readinessService heal
 
 func createProbeEndpoint(service health.HealthService) fiber.Handler {
 	service.Start()
-	return func(c fiber.Ctx) error {
+	return func(c *fiber.Ctx) error {
 		result := service.GetHealth()
 		if result == nil {
-			return c.Status(http.StatusServiceUnavailable).JSON(map[string]interface{}{"status": "DOWN"}, fiber.MIMEApplicationJSON)
+			return c.Status(http.StatusServiceUnavailable).JSON(map[string]interface{}{"status": "DOWN"})
 		}
-		return c.Status(result.GetStatusCode()).JSON(result.GetHealthMap(), fiber.MIMEApplicationJSON)
+		return c.Status(result.GetStatusCode()).JSON(result.GetHealthMap())
 	}
 }

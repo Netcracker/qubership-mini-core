@@ -18,7 +18,7 @@ type Route struct {
 	Tenant string `json:"tenant"`
 }
 
-// Routes is the content of the routes file.
+// Routes is the "routes" array of the tenants file, together with the common hosts read from their own file.
 type Routes struct {
 	Routes []Route `json:"routes"`
 	// Common are the hosts of common-external-routes.json, which the repository reads from the tenant-manager-configs

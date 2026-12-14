@@ -3,20 +3,9 @@ package routes
 import "github.com/netcracker/qubership-core-lib-go/v3/configloader"
 
 const (
-	// DefaultFilePath is where the routes file lives: next to tenants.json, in the ConfigMap the Helm chart mounts.
-	DefaultFilePath = "/etc/tenants/routes.json"
 	// DefaultProtocol is the scheme of the URLs when a request does not name one.
 	DefaultProtocol = "https"
 )
-
-// FilePath is the path of the routes file, tenant.routes.file, or DefaultFilePath when it is not set. The old
-// site.routes.file key is still read so an existing deployment keeps its override.
-func FilePath() string {
-	if path := configloader.GetOrDefaultString("tenant.routes.file", ""); path != "" {
-		return path
-	}
-	return configloader.GetOrDefaultString("site.routes.file", DefaultFilePath)
-}
 
 // DefaultCommonFilePath is where the chart mounts the tenant-manager-configs ConfigMap, which holds the common hosts in
 // common-external-routes.json.

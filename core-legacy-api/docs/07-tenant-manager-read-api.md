@@ -61,8 +61,8 @@ $ curl -s 'localhost:8080/api/v4/tenant-manager/manage/tenants?routes=true'
   "services":[],"routes":[]}]
 ```
 
-With no tenant loaded the body is `[]`. A malformed routes file makes this read answer `500 {"error": ...}`, because the
-services and routes are part of the tenant response.
+With no tenant loaded the body is `[]`. A malformed tenants file makes this read answer `500 {"error": ...}`, because
+the services and routes are part of the tenant response.
 
 ## Get one tenant
 
@@ -91,20 +91,24 @@ The scheme of the `services` URLs is the first `X-Forwarded-Proto` value, else `
 
 ## Route data
 
-The route data comes from two optional files, read on every request:
+The routes are declared beside the tenants in the same optional `tenants.json` file. They are read on every request,
+so a changed ConfigMap is served as soon as the kubelet publishes it.
 
 | Property | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
-| `tenant.routes.file` | `TENANT_ROUTES_FILE` | `/etc/tenants/routes.json` | Path of the routes file; `SITE_ROUTES_FILE` remains accepted |
+| `declarative.tenant.file` | `DECLARATIVE_TENANT_FILE` | `/etc/tenants/tenants.json` | Path of the tenants and routes file |
 | `tenant.common.file` | `TENANT_COMMON_FILE` | `/etc/tenant-manager-configs/common-external-routes.json` | Path of the common hosts; `SITE_COMMON_FILE` remains accepted |
 | `cloud.protocol` | `CLOUD_PROTOCOL` | `https` | Scheme of generated URLs |
 
-The routes file is a JSON object with a `routes` array. Each route may carry `id`, `name`, `host`, `path` and `tenant`;
-`id` and `host` are required, `name` defaults to `id`, and a route without `tenant` is general and visible to every
-tenant.
+`tenants.json` is a JSON object with a `tenants` array and a `routes` array. Each route may carry `id`, `name`, `host`,
+`path` and `tenant`; `id` and `host` are required, `name` defaults to `id`, and a route without `tenant` is general and
+visible to every tenant.
 
 ```json
 {
+  "tenants": [
+    {"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe", "domainName": "api-spec-probe"}
+  ],
   "routes": [
     {"id": "public-gateway-service", "name": "Public Gateway", "host": "public-gateway.example.com"},
     {"id": "domain-resolver-frontend", "host": "drf.example.com", "path": "/ui",
@@ -113,28 +117,30 @@ tenant.
 }
 ```
 
-A tenant sees its own routes and the general ones; when both have the same `id` the tenant's route wins. The common
-hosts are a JSON array of hosts in `common-external-routes.json`, trusted by every tenant. Routes without `id` or `host`
-are skipped with a warning, and a file that cannot be parsed makes the tenant reads answer `500 {"error": ...}`.
+A bare tenants array is still accepted for an existing deployment, but it carries no routes. A tenant sees its own
+routes and the general ones; when both have the same `id` the tenant's route wins. The common hosts are a JSON array of
+hosts in `common-external-routes.json`, trusted by every tenant. Routes without `id` or `host` are skipped with a
+warning, and a file that cannot be parsed makes the tenant reads answer `500 {"error": ...}`.
 
 Service entries are `{id, name, url}`. The service `id` is part of the answer: Cloud-Admin's Control Panel matches it
 against `service-portal` and `shopping-portal` to render portal links. URLs are `scheme://host/path/`; a route without a
 path is `scheme://host/`.
 
-The files are optional: without them every services and routes list is empty. A changed ConfigMap is served as soon as
-the kubelet publishes it.
+The tenants file and the common-hosts file are optional: without them every services and routes list is empty. A changed
+ConfigMap is served as soon as the kubelet publishes it.
 
 ## Reloading
 
 The service watches the directory the tenants file lives in and re-reads it on every change, so editing the ConfigMap is
 enough; no restart and no pod roll. A tenants file that disappears is served as an empty list. A file that cannot be
-parsed never replaces what is already served. The routes files are read on each request and need no watcher.
+parsed never replaces what is already served. The routes are read from the same file on each request and need no
+separate watcher.
 
 ## Deployment
 
 The chart mounts a ConfigMap named `tenants` read-only at `/etc/tenants`. The ConfigMap is not part of
-this chart: the deployment that owns the tenant list creates it, with the tenants under the key `tenants.json`, the
-routes under `routes.json`, and any other keys it needs. The volume is `optional: true`, so a deployment that creates no
+this chart: the deployment that owns the tenant list creates it, with both the tenants and the routes under the single
+key `tenants.json`, and any other keys it needs. The volume is `optional: true`, so a deployment that creates no
 ConfigMap still starts, with an empty tenant list.
 
 In declarative tenant mode the chart also mounts the `tenant-manager-configs` ConfigMap at
