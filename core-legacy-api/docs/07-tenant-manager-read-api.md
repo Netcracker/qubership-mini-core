@@ -100,27 +100,34 @@ so a changed ConfigMap is served as soon as the kubelet publishes it.
 | `tenant.common.file` | `TENANT_COMMON_FILE` | `/etc/tenant-manager-configs/common-external-routes.json` | Path of the common hosts; `SITE_COMMON_FILE` remains accepted |
 | `cloud.protocol` | `CLOUD_PROTOCOL` | `https` | Scheme of generated URLs |
 
-`tenants.json` is a JSON object with a `tenants` array and a `routes` array. Each route may carry `id`, `name`, `host`,
-`path` and `tenant`; `id` and `host` are required, `name` defaults to `id`, and a route without `tenant` is general and
-visible to every tenant.
+`tenants.json` is a JSON object with a `tenants` array and an optional top-level `routes` array. Top-level routes are
+common and visible to every tenant. A tenant may carry its own `routes` array; those routes belong to that tenant
+directly and do not need a `tenant` field. Each route may carry `id`, `name`, `host` and `path`; `id` and `host` are
+required and `name` defaults to `id`.
 
 ```json
 {
   "tenants": [
-    {"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe", "domainName": "api-spec-probe"}
+    {
+      "externalId": "1eb04a1e-80da-413a-af2d-628960becca7",
+      "name": "probe",
+      "domainName": "api-spec-probe",
+      "routes": [
+        {"id": "domain-resolver-frontend", "host": "drf.example.com", "path": "/ui"}
+      ]
+    }
   ],
   "routes": [
-    {"id": "public-gateway-service", "name": "Public Gateway", "host": "public-gateway.example.com"},
-    {"id": "domain-resolver-frontend", "host": "drf.example.com", "path": "/ui",
-     "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"}
+    {"id": "public-gateway-service", "name": "Public Gateway", "host": "public-gateway.example.com"}
   ]
 }
 ```
 
-A bare tenants array is still accepted for an existing deployment, but it carries no routes. A tenant sees its own
-routes and the general ones; when both have the same `id` the tenant's route wins. The common hosts are a JSON array of
-hosts in `common-external-routes.json`, trusted by every tenant. Routes without `id` or `host` are skipped with a
-warning, and a file that cannot be parsed makes the tenant reads answer `500 {"error": ...}`.
+A bare tenants array is still accepted: it may carry nested tenant routes but has no common routes. A top-level route
+may still carry the legacy `tenant` field; nested routes always belong to the tenant that contains them. A tenant sees
+its own routes and the common ones; when both have the same `id` the tenant's route wins. The common external hosts are
+a JSON array of hosts in `common-external-routes.json`, trusted by every tenant. Routes without `id` or `host` are
+skipped with a warning, and a file that cannot be parsed makes the tenant reads answer `500 {"error": ...}`.
 
 Service entries are `{id, name, url}`. The service `id` is part of the answer: Cloud-Admin's Control Panel matches it
 against `service-portal` and `shopping-portal` to render portal links. URLs are `scheme://host/path/`; a route without a
@@ -205,9 +212,10 @@ Three behaviours a consumer should know:
 
 ## The tenants file
 
-The file is an object with a `tenants` array and a `routes` array; the tenant entries and routes are served together.
-A tenant entry may carry the four fields of the file format; unknown keys are ignored, and a `status` key has no effect.
-The routes are described under [Route data](#route-data).
+The file is an object with a `tenants` array and an optional top-level `routes` array for common routes. Each tenant
+entry may carry its own `routes` array for routes tied directly to that tenant. A tenant entry may carry the four
+metadata fields of the file format; unknown keys are ignored, and a `status` key has no effect. The routes are described
+under [Route data](#route-data).
 
 The file is optional. Without it, and while it is unreadable or malformed, the service serves the tenants it loaded
 last - an empty list at startup - and the readiness probe stays green.
@@ -222,9 +230,9 @@ separate watcher.
 ## Deployment
 
 The chart mounts a ConfigMap named `tenants` read-only at `/etc/tenants`. The ConfigMap is not part of
-this chart: the deployment that owns the tenant list creates it, with both the tenants and the routes under the single
-key `tenants.json`, and any other keys it needs. The volume is `optional: true`, so a deployment that creates no
-ConfigMap still starts, with an empty tenant list.
+this chart: the deployment that owns the tenant list creates it, with the tenants, their nested routes and the common
+routes under the single key `tenants.json`, and any other keys it needs. The volume is `optional: true`, so a deployment
+that creates no ConfigMap still starts, with an empty tenant list.
 
 In declarative tenant mode the chart also mounts the `tenant-manager-configs` ConfigMap at
 `/etc/tenant-manager-configs`. The route reads use `common-external-routes.json` from it. It is rendered by this chart

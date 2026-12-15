@@ -10,10 +10,10 @@ site-management. There are no site-management endpoints or Service.
 
 ### Requirement: Routes from the optional tenants file
 
-The service SHALL read the `routes` array from the same `tenants.json` file as the tenants, at
-`declarative.tenant.file`, default `/etc/tenants/tenants.json`, on every tenant response that needs it. The file SHALL
-be optional: an absent file SHALL be empty configuration. A file that cannot be parsed SHALL make the tenant read answer
-`500` with `{"error": ...}`. A bare tenants array SHALL remain readable as a tenants-only file with no routes.
+The service SHALL read the top-level common `routes` array and each tenant's nested `routes` array from `tenants.json`
+at `declarative.tenant.file` (default `/etc/tenants/tenants.json`) on every tenant response that needs it. The file
+SHALL be optional; an absent file SHALL be empty configuration. A malformed file SHALL make the tenant read answer `500`
+with `{"error": ...}`. A bare tenants array SHALL remain readable and may carry nested routes but no common routes.
 
 #### Scenario: File absent
 
@@ -44,14 +44,20 @@ SHALL remain accepted when the new key is absent.
 
 ### Requirement: Route model
 
-`tenants.json` SHALL hold a `tenants` array and a `routes` array in one object. Each route SHALL carry `id` and `host`;
-`name` SHALL default to `id`. A route without `id` or `host` SHALL be skipped with a warning. A route with `tenant` SHALL
-belong to the tenant with that `externalId`, compared ignoring case; a route without one SHALL be general.
+`tenants.json` SHALL hold a `tenants` array and an optional top-level `routes` array for common routes. A tenant entry
+MAY carry its own `routes` array for routes belonging directly to that tenant; those routes need no tenant id. Each
+route SHALL carry `id` and `host`; `name` SHALL default to `id`. A route without `id` or `host` SHALL be skipped with a
+warning. The top-level `tenant` field SHALL remain accepted for compatibility with older flat files.
 
 #### Scenario: Route without a name
 
 - **WHEN** a route has an `id` and a `host` but no `name`
 - **THEN** its service name is its `id`
+
+#### Scenario: Tenant route nested in the tenant
+
+- **WHEN** a tenant carries a route in its own `routes` array without a `tenant` field
+- **THEN** that route belongs to the tenant and is visible only to it
 
 #### Scenario: Route that cannot be served
 
@@ -60,8 +66,8 @@ belong to the tenant with that `externalId`, compared ignoring case; a route wit
 
 ### Requirement: A tenant sees its own routes and the general ones
 
-A tenant SHALL see its own routes and the general routes in file order, one per service `id`; when a tenant route and a
-general route share an `id`, the tenant route SHALL win.
+A tenant SHALL see the top-level common routes followed by its own nested routes in their array order, one per service
+`id`; when a tenant route and a common route share an `id`, the tenant route SHALL win.
 
 #### Scenario: Tenant route overrides a general route
 

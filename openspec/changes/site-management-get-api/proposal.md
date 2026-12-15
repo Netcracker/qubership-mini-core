@@ -20,9 +20,9 @@ it in the existing tenant-manager responses. No tenant-manager endpoint or respo
 - Fill the existing `services` and `routes` fields in the tenant list and single-tenant responses from the mounted
   tenants file. The list fills `routes` when `routes=true`; the detail read always fills it. No new endpoint is
   introduced.
-- Read the `routes` array from `tenants.json` beside the `tenants` array, and `common-external-routes.json` from the
-  existing mounted ConfigMaps. The file-backed route repository can later be replaced by a tenant-manager store without
-  changing the API.
+- Read common routes from the top-level `routes` array of `tenants.json`, tenant routes from each tenant's own `routes`
+  array, and common external hosts from `common-external-routes.json` in the existing mounted ConfigMaps. The file-backed
+  route repository can later be replaced by a tenant-manager store without changing the API.
 - Keep every endpoint open and read-only, as the tenant-manager read API is.
 - Remove the `site-management` chart resources. The tenant-manager Service and gateway routes remain unchanged.
 

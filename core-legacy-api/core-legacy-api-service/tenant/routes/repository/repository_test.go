@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	routemodel "github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/routes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,6 +48,57 @@ func TestLoadReadsRoutesBesideTenants(t *testing.T) {
 
 func TestLoadTheOlderTenantsArrayHasNoRoutes(t *testing.T) {
 	routes, err := load(writeFile(t, "tenants.json", `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}]`))
+
+	require.NoError(t, err)
+	assert.Empty(t, routes.Routes)
+}
+
+func TestLoadReadsRoutesInsideEachTenant(t *testing.T) {
+	routes, err := load(writeFile(t, "tenants.json", `{
+		"tenants": [
+			{
+				"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0",
+				"name": "default",
+				"routes": [
+					{"id": "portal", "host": "portal-default.example.com"},
+					{"id": "shared", "host": "shared-default.example.com", "tenant": "ignored"}
+				]
+			},
+			{
+				"externalId": "1eb04a1e-80da-413a-af2d-628960becca7",
+				"name": "probe",
+				"routes": [{"id": "portal", "host": "portal-probe.example.com"}]
+			}
+		],
+		"routes": [{"id": "common", "host": "common.example.com"}]
+	}`))
+
+	require.NoError(t, err)
+	require.Len(t, routes.Routes, 4)
+	assert.Equal(t, routemodel.Route{ID: "common", Name: "common", Host: "common.example.com"}, routes.Routes[0])
+	assert.Equal(t, routemodel.Route{ID: "portal", Name: "portal", Host: "portal-default.example.com",
+		Tenant: "38dd47ab-487f-4521-b74f-795fc41d5de0"}, routes.Routes[1])
+	assert.Equal(t, routemodel.Route{ID: "shared", Name: "shared", Host: "shared-default.example.com",
+		Tenant: "38dd47ab-487f-4521-b74f-795fc41d5de0"}, routes.Routes[2])
+	assert.Equal(t, routemodel.Route{ID: "portal", Name: "portal", Host: "portal-probe.example.com",
+		Tenant: "1eb04a1e-80da-413a-af2d-628960becca7"}, routes.Routes[3])
+}
+
+func TestLoadReadsNestedRoutesFromTheOlderTenantsArray(t *testing.T) {
+	routes, err := load(writeFile(t, "tenants.json", `[{
+		"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0",
+		"routes": [{"id": "portal", "host": "portal.example.com"}]
+	}]`))
+
+	require.NoError(t, err)
+	require.Len(t, routes.Routes, 1)
+	assert.Equal(t, "38dd47ab-487f-4521-b74f-795fc41d5de0", routes.Routes[0].Tenant)
+}
+
+func TestLoadSkipsRoutesOfTenantWithoutExternalID(t *testing.T) {
+	routes, err := load(writeFile(t, "tenants.json", `{
+		"tenants": [{"name": "no-id", "routes": [{"id": "portal", "host": "portal.example.com"}]}]
+	}`))
 
 	require.NoError(t, err)
 	assert.Empty(t, routes.Routes)

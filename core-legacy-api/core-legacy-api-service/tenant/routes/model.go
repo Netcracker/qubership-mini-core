@@ -14,11 +14,13 @@ type Route struct {
 	Name string `json:"name"`
 	Host string `json:"host"`
 	Path string `json:"path"`
-	// Tenant is the externalId of the owning tenant, empty for a general route.
+	// Tenant is the externalId of the owning tenant, empty for a general/common route. Routes nested under a tenant in
+	// the tenants file are assigned this owner by the repository; their JSON does not need a tenant field.
 	Tenant string `json:"tenant"`
 }
 
-// Routes is the "routes" array of the tenants file, together with the common hosts read from their own file.
+// Routes is the flattened route data read from the tenants file: the top-level common routes and each tenant's nested
+// routes, together with the common hosts read from their own file.
 type Routes struct {
 	Routes []Route `json:"routes"`
 	// Common are the hosts of common-external-routes.json, which the repository reads from the tenant-manager-configs

@@ -241,7 +241,8 @@ const twoTenantsFile = `{
 	"tenants": [
 		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
 		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-		 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+		 "domainName": "api-spec-probe", "namespace": "junit-in-k8s",
+		 "routes": [{"id": "portal", "host": "portal.example.com"}]}
 	],
 	"routes": [
 		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"}

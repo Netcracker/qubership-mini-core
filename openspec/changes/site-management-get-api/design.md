@@ -34,23 +34,26 @@ store can replace the file repository without changing the controller or API.
 ### D3. Files are read on every tenant response
 
 `tenants.json` and `common-external-routes.json` are small and the reads are not on a hot path. Reading them on each
-request removes a second watcher and serves a changed ConfigMap immediately. `tenants.json` holds both the `tenants`
-array and the `routes` array; there is no separate route file. An absent file is empty; a malformed file answers `500`
-for the list/detail read. `application.yaml` uses `declarative.tenant.file` and `tenant.common.file`; the old
+request removes a second watcher and serves a changed ConfigMap immediately. `tenants.json` holds the `tenants` array,
+an optional top-level `routes` array for common routes, and optional `routes` arrays inside tenants for routes owned by
+that tenant; there is no separate route file. An absent file is empty; a malformed file answers `500` for the
+list/detail read. `application.yaml` uses `declarative.tenant.file` and `tenant.common.file`; the old
 `site.common.file` property remains accepted for the common hosts.
 
 ### D4. Route ownership and ordering
 
-A route with `tenant` belongs to that `externalId`; without one it is general. A tenant sees its own routes and the
-general ones in file order, one per service `id`; the tenant route wins on a duplicate. `routes` on the tenant response
-also includes the common external hosts. Services are `{id, name, url}`; the URL is `scheme://host/path/`, the scheme
-from the first `X-Forwarded-Proto` value else `cloud.protocol`. Empty lists are `[]`.
+A route inside a tenant's `routes` array belongs to that tenant without repeating its `externalId`; the repository
+assigns the owner while flattening. Top-level routes are common and visible to every tenant. The older top-level
+`tenant` field remains accepted for compatibility. A tenant sees the common routes followed by its own nested routes in
+their array order, one per service `id`; the tenant route wins on a duplicate. `routes` on the tenant response also
+includes the common external hosts. Services are `{id, name, url}`; the URL is `scheme://host/path/`, the scheme from
+the first `X-Forwarded-Proto` value else `cloud.protocol`. Empty lists are `[]`.
 
 ### D5. List and detail behavior
 
-The list reads the `routes` array of `tenants.json` and fills `services` for every tenant; `routes=true` also fills
-`routes`. The single-tenant read fills both. This mirrors what tenant-manager did when it called site-management. The
-existing `search` parameter remains ignored, as in the mini-core read API.
+The list reads the common routes and each tenant's nested routes from `tenants.json` and fills `services` for every
+tenant; `routes=true` also fills `routes`. The single-tenant read fills both. This mirrors what tenant-manager did when
+it called site-management. The existing `search` parameter remains ignored, as in the mini-core read API.
 
 ### D6. No site-management endpoint or Service
 

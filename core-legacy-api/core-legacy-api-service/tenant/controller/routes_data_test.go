@@ -18,14 +18,18 @@ import (
 const routeData = `{
 	"tenants": [
 		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe"}
+		{
+			"externalId": "1eb04a1e-80da-413a-af2d-628960becca7",
+			"name": "probe",
+			"routes": [
+				{"id": "public-gateway-service", "name": "Probe Gateway", "host": "probe-pgw.example.com"},
+				{"id": "ui", "host": "probe-ui.example.com", "path": "/ui"}
+			]
+		}
 	],
 	"routes": [
 		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"},
-		{"id": "domain-resolver-frontend", "host": "drf.example.com"},
-		{"id": "public-gateway-service", "name": "Probe Gateway", "host": "probe-pgw.example.com",
-		 "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"},
-		{"id": "ui", "host": "probe-ui.example.com", "path": "/ui", "tenant": "1eb04a1e-80da-413a-af2d-628960becca7"}
+		{"id": "domain-resolver-frontend", "host": "drf.example.com"}
 	]
 }`
 

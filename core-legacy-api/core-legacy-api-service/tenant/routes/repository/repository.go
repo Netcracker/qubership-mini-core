@@ -40,10 +40,24 @@ func (r *Repository) Load() (routes.Routes, error) {
 	return loadedRoutes, nil
 }
 
-// load reads the routes from the tenants file. The current file is an object with a "routes" array beside "tenants"; an
-// array is the older tenants-only file and carries no routes. An absent file is an empty configuration, the same as an
-// absent tenants file. A file that cannot be parsed is an error. Routes without an id or a host cannot be served and are
-// dropped with a warning.
+// tenantEntry is one tenant in the tenants file. A tenant may carry its own routes directly; those routes belong to
+// that tenant and do not need a tenant id in every route.
+type tenantEntry struct {
+	ExternalID string         `json:"externalId"`
+	Routes     []routes.Route `json:"routes"`
+}
+
+// routesFile is the current tenants file shape. The top-level Routes are common routes visible to every tenant; routes
+// inside a tenant are owned by that tenant.
+type routesFile struct {
+	Tenants []tenantEntry  `json:"tenants"`
+	Routes  []routes.Route `json:"routes"`
+}
+
+// load reads the routes from the tenants file. The current file is an object with a top-level "routes" array for common
+// routes and optional "routes" arrays inside each tenant for that tenant's routes. A bare tenants array remains valid:
+// its nested tenant routes are read, and it has no common routes. An absent file is an empty configuration. A file that
+// cannot be parsed is an error. Routes without an id or a host cannot be served and are dropped with a warning.
 func load(path string) (routes.Routes, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -53,22 +67,49 @@ func load(path string) (routes.Routes, error) {
 		return routes.Routes{}, err
 	}
 
-	var loaded routes.Routes
-	// The tenants-only array has no route list. It is still a valid tenants file, so it is served as no routes rather
-	// than as a parse failure.
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
-		var entries []json.RawMessage
-		if err := json.Unmarshal(data, &entries); err != nil {
+		var tenants []tenantEntry
+		if err := json.Unmarshal(data, &tenants); err != nil {
 			return routes.Routes{}, fmt.Errorf("parse %s: %w", path, err)
 		}
-		return routes.Routes{}, nil
+		return routes.Routes{Routes: tenantRoutes(tenants)}, nil
 	}
-	if err := json.Unmarshal(data, &loaded); err != nil {
+
+	var file routesFile
+	if err := json.Unmarshal(data, &file); err != nil {
 		return routes.Routes{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	loadedRoutes := make([]routes.Route, 0, len(loaded.Routes))
-	for i, route := range loaded.Routes {
+	loadedRoutes := normalizeRoutes(file.Routes)
+	loadedRoutes = append(loadedRoutes, tenantRoutes(file.Tenants)...)
+	return routes.Routes{Routes: loadedRoutes}, nil
+}
+
+// tenantRoutes flattens the routes nested under each tenant, assigning the owning tenant's externalId. A tenant without
+// an externalId cannot own routes, so its routes are skipped with a warning rather than becoming common routes.
+func tenantRoutes(tenants []tenantEntry) []routes.Route {
+	loadedRoutes := make([]routes.Route, 0)
+	for _, tenant := range tenants {
+		if len(tenant.Routes) == 0 {
+			continue
+		}
+		if tenant.ExternalID == "" {
+			logger.Warnf("Skipping routes for tenant without externalId")
+			continue
+		}
+		for _, route := range normalizeRoutes(tenant.Routes) {
+			route.Tenant = tenant.ExternalID
+			loadedRoutes = append(loadedRoutes, route)
+		}
+	}
+	return loadedRoutes
+}
+
+// normalizeRoutes drops routes that cannot be served and fills the name default. Top-level routes keep any explicit
+// tenant field for compatibility with the older flat shape; nested routes get their tenant from tenantRoutes.
+func normalizeRoutes(entries []routes.Route) []routes.Route {
+	normalized := make([]routes.Route, 0, len(entries))
+	for i, route := range entries {
 		if route.ID == "" || route.Host == "" {
 			logger.Warnf("Skipping route %d: id and host are required", i)
 			continue
@@ -76,10 +117,9 @@ func load(path string) (routes.Routes, error) {
 		if route.Name == "" {
 			route.Name = route.ID
 		}
-		loadedRoutes = append(loadedRoutes, route)
+		normalized = append(normalized, route)
 	}
-	loaded.Routes = loadedRoutes
-	return loaded, nil
+	return normalized
 }
 
 // loadCommon reads common-external-routes.json: a JSON array of hosts that every tenant trusts. An absent file is an empty

@@ -32,8 +32,8 @@ type entry struct {
 	Namespace  string `json:"namespace"`
 }
 
-// document is the current tenants file shape: the tenants and their routes in one JSON object. The routes are read by
-// the routes repository; the tenant watcher only needs the "tenants" field.
+// document is the current tenants file shape: the tenants (each optionally with its own routes) and the common routes in
+// one JSON object. The routes are read by the routes repository; the tenant watcher only needs the "tenants" field.
 type document struct {
 	Tenants *[]entry `json:"tenants"`
 }
