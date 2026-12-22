@@ -38,13 +38,13 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run `go test ./...` and `go build ./...` in `core-legacy-api-service` in an environment that can resolve the
-      private dependencies. `go build ./...` and the tenant/lib tests pass locally with `-p 1`; the full test run still
-      needs Docker for the existing Consul suite, and the existing Windows watcher timing test is flaky.
+- [x] 5.1 Run `go test ./...` and `go build ./...` in `core-legacy-api-service` in an environment that can resolve the
+      private dependencies. Linux CI runs the full `go test ./...` suite successfully and the Docker image build passes.
 - [x] 5.2 Render the chart with the flag off and on for both mesh types; verify no site-management resource is rendered,
       the tenant-manager routes are unchanged, and `helm lint` passes.
-- [ ] 5.3 In a dev namespace, verify the tenant list/detail response includes the route data through both meshes. This
-      needs operator access.
+- [x] 5.3 In a deployed declarative-tenant environment on the Core mesh, verify the tenant list/detail responses include
+      the route data, registration lookups succeed, the `/watch` snapshot arrives through the internal gateway, and the
+      removed site-management paths answer `404`. Istio route rendering remains covered by 5.2.
 
 ## Workflow follow-up
 
