@@ -68,7 +68,6 @@ func TestLoadEntries(t *testing.T) {
 				{
 					ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 					Name:       "probe",
-					DomainName: "api-spec-probe",
 					Namespace:  "junit-in-k8s",
 					Status:     model.StatusActive,
 				},
@@ -126,6 +125,22 @@ func TestLoadRejectsNonArray(t *testing.T) {
 
 	_, err := New(path).Load()
 	assert.Error(t, err)
+}
+
+func TestLoadRejectsDeprecatedDomainName(t *testing.T) {
+	for name, content := range map[string]string{
+		"object file": `{"tenants": [{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default", "domainName": "acme.example.com"}]}`,
+		"bare array":  `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default", "domainName": ""}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "tenants.json")
+			writeFile(t, path, content)
+
+			_, err := New(path).Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "domainName is deprecated")
+		})
+	}
 }
 
 func TestStartDeliversTheFileThenEveryChange(t *testing.T) {
@@ -234,14 +249,14 @@ func receive(t *testing.T, delivered <-chan []*model.Tenant) []*model.Tenant {
 const twoTenants = `[
 	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
 	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+	 "namespace": "junit-in-k8s"}
 ]`
 
 const twoTenantsFile = `{
 	"tenants": [
 		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
 		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-		 "domainName": "api-spec-probe", "namespace": "junit-in-k8s",
+		 "namespace": "junit-in-k8s",
 		 "routes": [{"id": "portal", "host": "portal.example.com"}]}
 	],
 	"routes": [

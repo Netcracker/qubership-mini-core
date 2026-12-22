@@ -148,6 +148,7 @@ func registerDeclarativeAPIs(app *fiber.App, ctx context.Context) {
 	api.Get("/manage/tenants", tenantController.GetTenants)
 	api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
 	api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+	api.Get("/registration/tenants/:id/domainName", tenantController.DeprecatedDomainName)
 	api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
 
 	// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its children

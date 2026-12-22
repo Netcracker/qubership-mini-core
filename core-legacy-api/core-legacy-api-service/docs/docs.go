@@ -107,7 +107,7 @@ const docTemplate = `{
         },
         "/api/v4/tenant-manager/registration/tenants": {
             "get": {
-                "description": "Returns the externalId of the tenant whose name, or failing that whose domainName, equals the dns parameter,\nignoring case. Answers 404 with an empty body when nothing matches or the tenant has no externalId.",
+                "description": "Returns the externalId of the tenant whose name equals the dns parameter, ignoring case. Answers 404 with an empty body when nothing matches or the tenant has no externalId.",
                 "produces": [
                     "text/plain"
                 ],
@@ -118,7 +118,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Tenant name or domain name",
+                        "description": "Tenant name",
                         "name": "dns",
                         "in": "query"
                     }
@@ -134,6 +134,38 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v4/tenant-manager/registration/tenants/{id}/domainName": {
+            "get": {
+                "description": "Always answers 410 Gone: domainName is deprecated and no longer supported.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tenant Manager"
+                ],
+                "summary": "Deprecated domainName endpoint",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant externalId",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "410": {
+                        "description": "domainName is deprecated and no longer supported",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1081,9 +1113,6 @@ const docTemplate = `{
         "tenant_controller.TenantView": {
             "type": "object",
             "properties": {
-                "domainName": {
-                    "type": "string"
-                },
                 "externalId": {
                     "type": "string"
                 },

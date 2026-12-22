@@ -26,8 +26,7 @@ const defaultTenantID = "38dd47ab-487f-4521-b74f-795fc41d5de0"
 
 const twoTenantsJSON = `[
 	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe", "namespace": "junit-in-k8s"}
 ]`
 
 // tenantsOf is the fixture loader: the file shape, with the status the source adds.
@@ -71,14 +70,6 @@ func (f fakeStore) ByDNS(value string) (*model.Tenant, bool) {
 			found, matched = tenant, true
 		}
 	}
-	if matched {
-		return found, true
-	}
-	for _, tenant := range f {
-		if tenant.DomainName != "" && strings.EqualFold(tenant.DomainName, value) {
-			found, matched = tenant, true
-		}
-	}
 	return found, matched
 }
 
@@ -92,6 +83,7 @@ func newTestApp(t *testing.T, tenants []*model.Tenant) *fiber.App {
 	api.Get("/manage/tenants", controller.GetTenants)
 	api.Get("/manage/tenants/:objectId", controller.GetTenantByExternalID)
 	api.Get("/registration/tenants", controller.FindTenantIDByDNS)
+	api.Get("/registration/tenants/:id/domainName", controller.DeprecatedDomainName)
 	api.Get("/registration/tenants/:id/name", controller.GetTenantNameByExternalID)
 	return app
 }
@@ -116,12 +108,12 @@ func TestGetTenants(t *testing.T) {
 	assert.NotEmpty(t, resp.Header.Get(fiber.HeaderContentType))
 	assert.Contains(t, body, `"externalId":"`+defaultTenantID+`"`)
 	assert.Contains(t, body, `"status":"ACTIVE"`)
-	assert.Contains(t, body, `"domainName":"api-spec-probe"`)
+	assert.NotContains(t, body, "domainName")
 
 	var received []map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(body), &received))
 	require.Len(t, received, 2)
-	assert.Len(t, received[0], 7, "every tenant carries the five tenant fields and the route data")
+	assert.Len(t, received[0], 6, "every tenant carries the four tenant fields and the route data")
 }
 
 func TestGetTenantsIgnoresSearch(t *testing.T) {
@@ -151,6 +143,7 @@ func TestGetTenantByExternalID(t *testing.T) {
 	assert.Contains(t, body, `"name":"default"`)
 	assert.Contains(t, body, `"status":"ACTIVE"`)
 	assert.NotContains(t, body, "objectId")
+	assert.NotContains(t, body, "domainName")
 	assert.NotContains(t, body, `"admin"`)
 }
 
@@ -201,11 +194,7 @@ func TestFindTenantIDByName(t *testing.T) {
 	}{
 		{name: "by name", target: "/api/v4/tenant-manager/registration/tenants?dns=default", expected: defaultTenantID},
 		{name: "by name ignoring case", target: "/api/v4/tenant-manager/registration/tenants?dns=DEFAULT", expected: defaultTenantID},
-		{
-			name:     "by domainName",
-			target:   "/api/v4/tenant-manager/registration/tenants?dns=api-spec-probe",
-			expected: "1eb04a1e-80da-413a-af2d-628960becca7",
-		},
+		{name: "by probe name", target: "/api/v4/tenant-manager/registration/tenants?dns=probe", expected: "1eb04a1e-80da-413a-af2d-628960becca7"},
 	}
 
 	for _, test := range tests {
@@ -227,6 +216,7 @@ func TestFindTenantIDNotFound(t *testing.T) {
 		target string
 	}{
 		{name: "unknown name", target: "/api/v4/tenant-manager/registration/tenants?dns=unknown"},
+		{name: "deprecated domain name is not matched", target: "/api/v4/tenant-manager/registration/tenants?dns=api-spec-probe"},
 		{name: "no dns", target: "/api/v4/tenant-manager/registration/tenants"},
 		{name: "empty dns", target: "/api/v4/tenant-manager/registration/tenants?dns="},
 	}
@@ -248,6 +238,22 @@ func TestFindTenantIDWithoutExternalID(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	assert.Empty(t, body)
+}
+
+func TestDeprecatedDomainName(t *testing.T) {
+	app := newTestApp(t, tenantsOf(t, twoTenantsJSON))
+
+	for _, target := range []string{
+		"/api/v4/tenant-manager/registration/tenants/" + defaultTenantID + "/domainName",
+		"/api/v4/tenant-manager/registration/tenants/1eb04a1e-80da-413a-af2d-628960becca7/domainName",
+	} {
+		t.Run(target, func(t *testing.T) {
+			resp, body := doGet(t, app, target)
+
+			assert.Equal(t, http.StatusGone, resp.StatusCode)
+			assert.Contains(t, body, "domainName is deprecated")
+		})
+	}
 }
 
 func TestGetTenantNameByExternalID(t *testing.T) {

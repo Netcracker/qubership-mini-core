@@ -17,12 +17,13 @@ none of these paths and publishes no `tenant-manager` Service or route; see [Dec
 | --- | --- | --- |
 | `GET` | `/api/v4/tenant-manager/manage/tenants` | every tenant, with services and optionally routes |
 | `GET` | `/api/v4/tenant-manager/manage/tenants/{objectId}` | one tenant, matched by `externalId`, with services and routes |
-| `GET` | `/api/v4/tenant-manager/registration/tenants?dns={dns}` | `externalId` by name or domain name |
+| `GET` | `/api/v4/tenant-manager/registration/tenants?dns={dns}` | `externalId` by tenant name |
 | `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/name` | tenant name by `externalId`, as a raw string |
+| `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/domainName` | always `410 Gone`: `domainName` is deprecated |
 
-Everything else tenant-manager offers is absent: the registration `POST`, the per-field endpoints
-(`/domainName`, `/namespace`), `/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under
-`/manage`. There are no `/api/v1` or `/api/v1/site-management` reads; those paths answer `404`.
+Everything else tenant-manager offers is absent: the registration `POST`, the `/namespace` per-field endpoint,
+`/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under `/manage`. There are no
+`/api/v1` or `/api/v1/site-management` reads; those paths answer `404`.
 
 ## Tenant fields
 
@@ -33,7 +34,6 @@ served as an empty string, and an empty list is `[]`.
 | --- | --- |
 | `externalId` | Tenant identity, the value the other services call their tenant id. Compared ignoring case. |
 | `name` | Tenant name. Served as the file writes it, including empty. |
-| `domainName` | Tenant domain name. Served as the file writes it. |
 | `namespace` | Namespace the tenant runs in. |
 | `status` | Always `ACTIVE`. The file cannot express any other status. |
 | `services` | The tenant's services and the general ones, as `{id, name, url}`. |
@@ -54,10 +54,10 @@ without it the list is empty. The scheme of the `services` URLs is the first `X-
 
 ```
 $ curl -s 'localhost:8080/api/v4/tenant-manager/manage/tenants?routes=true'
-[{"externalId":"38dd47ab-487f-4521-b74f-795fc41d5de0","name":"default","domainName":"","namespace":"","status":"ACTIVE",
+[{"externalId":"38dd47ab-487f-4521-b74f-795fc41d5de0","name":"default","namespace":"","status":"ACTIVE",
   "services":[{"id":"public-gateway-service","name":"Public Gateway","url":"https://pgw.example.com/"}],
   "routes":["pgw.example.com","common.example.com"]},
- {"externalId":"1eb04a1e-80da-413a-af2d-628960becca7","name":"probe","domainName":"api-spec-probe","namespace":"junit-in-k8s","status":"ACTIVE",
+ {"externalId":"1eb04a1e-80da-413a-af2d-628960becca7","name":"probe","namespace":"junit-in-k8s","status":"ACTIVE",
   "services":[],"routes":[]}]
 ```
 
@@ -72,7 +72,7 @@ parameter keeps tenant-manager's name and is parsed as a UUID for the same reaso
 
 ```
 $ curl -s localhost:8080/api/v4/tenant-manager/manage/tenants/1EB04A1E-80DA-413A-AF2D-628960BECCA7
-{"externalId":"1eb04a1e-80da-413a-af2d-628960becca7","name":"probe","domainName":"api-spec-probe","namespace":"junit-in-k8s","status":"ACTIVE",
+{"externalId":"1eb04a1e-80da-413a-af2d-628960becca7","name":"probe","namespace":"junit-in-k8s","status":"ACTIVE",
  "services":[{"id":"public-gateway-service","name":"Probe Gateway","url":"https://probe-pgw.example.com/"}],
  "routes":["probe-pgw.example.com","pgw.example.com","common.example.com"]}
 ```
@@ -111,7 +111,6 @@ required and `name` defaults to `id`.
     {
       "externalId": "1eb04a1e-80da-413a-af2d-628960becca7",
       "name": "probe",
-      "domainName": "api-spec-probe",
       "routes": [
         {"id": "domain-resolver-frontend", "host": "drf.example.com", "path": "/ui"}
       ]
@@ -139,15 +138,23 @@ ConfigMap is served as soon as the kubelet publishes it.
 ## Find a tenant by DNS name
 
 `GET /api/v4/tenant-manager/registration/tenants?dns={dns}` answers `text/plain` with the bare `externalId`: no quotes,
-no newline. The value is compared, ignoring case, against `name` first and `domainName` second; `namespace` is not
-matched. The value does not have to be a hostname.
+no newline. The value is compared, ignoring case, against `name`; `namespace` is not matched. The value does not have
+to be a hostname.
 
 ```
-$ curl -s 'localhost:8080/api/v4/tenant-manager/registration/tenants?dns=api-spec-probe'
+$ curl -s 'localhost:8080/api/v4/tenant-manager/registration/tenants?dns=probe'
 1eb04a1e-80da-413a-af2d-628960becca7
 ```
 
 No match, an empty or absent `dns`, and a matched tenant without an `externalId` all answer `404` with an empty body.
+
+### Deprecated domainName
+
+`domainName` is deprecated and never used. A tenants file that carries a `domainName` key in any tenant entry is
+rejected as malformed, so reads answer `500` with the error `domainName is deprecated and no longer supported` instead of
+serving the entry without it. The legacy per-field endpoint
+`GET /api/v4/tenant-manager/registration/tenants/{id}/domainName` always answers `410 Gone` with
+`{"error":"domainName is deprecated and no longer supported"}`.
 
 ## Get a tenant name
 
@@ -213,9 +220,10 @@ Three behaviours a consumer should know:
 ## The tenants file
 
 The file is an object with a `tenants` array and an optional top-level `routes` array for common routes. Each tenant
-entry may carry its own `routes` array for routes tied directly to that tenant. A tenant entry may carry the four
-metadata fields of the file format; unknown keys are ignored, and a `status` key has no effect. The routes are described
-under [Route data](#route-data).
+entry may carry its own `routes` array for routes tied directly to that tenant. A tenant entry may carry the three
+metadata fields of the file format (`externalId`, `name` and `namespace`); unknown keys are ignored except the removed
+`domainName` key, which is rejected as deprecated, and a `status` key has no effect. The routes are described under
+[Route data](#route-data).
 
 The file is optional. Without it, and while it is unreadable or malformed, the service serves the tenants it loaded
 last - an empty list at startup - and the readiness probe stays green.
@@ -235,8 +243,9 @@ routes under the single key `tenants.json`, and any other keys it needs. The vol
 that creates no ConfigMap still starts, with an empty tenant list.
 
 In declarative tenant mode the chart also mounts the `tenant-manager-configs` ConfigMap at
-`/etc/tenant-manager-configs`. The route reads use `common-external-routes.json` from it. It is rendered by this chart
-and optional like the tenants volume.
+`/etc/tenant-manager-configs`. The route reads use `common-external-routes.json` from it. The chart does not render
+this ConfigMap; the deployment that owns tenant configuration creates it, and the volume is optional like the tenants
+volume.
 
 The service reads the file named by the `declarative.tenant.file` property, `/etc/tenants/tenants.json` in
 `application.yaml`, which is where the chart mounts it. The chart sets no value for it.
@@ -301,7 +310,9 @@ When `BASELINE_ORIGIN` is set - a satellite - the chart renders no route resourc
 neither mesh type publishes routes here. The Deployment still runs, since the same pods serve the Config Server API, so in
 declarative tenant mode the tenant handlers answer on the pod address but not by the `tenant-manager` name.
 
-The tenants file stays deployment-owned and optional in both modes.
+The tenants file stays deployment-owned and optional in both modes. In the target architecture the tenant-manager
+operator writes the `tenants` and `tenant-manager-configs` ConfigMaps only in the baseline namespace; satellites do not
+receive copies and use only the `tenant-manager` ExternalName service to reach the baseline API.
 
 In declarative tenant mode the `tenant-manager` Service takes the name the old release used, so the old tenant-manager
 release must be removed before the flag is turned on.

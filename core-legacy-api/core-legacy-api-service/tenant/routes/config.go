@@ -7,7 +7,7 @@ const (
 	DefaultProtocol = "https"
 )
 
-// DefaultCommonFilePath is where the chart mounts the tenant-manager-configs ConfigMap, which holds the common hosts in
+// DefaultCommonFilePath is where the deployment mounts the tenant-manager-configs ConfigMap, which holds the common hosts in
 // common-external-routes.json.
 const DefaultCommonFilePath = "/etc/tenant-manager-configs/common-external-routes.json"
 

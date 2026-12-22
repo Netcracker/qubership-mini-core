@@ -92,16 +92,10 @@ func (s *Store) ByExternalID(id string) (*model.Tenant, bool) {
 	})
 }
 
-// ByDNS returns the tenant whose name equals the value, or, failing that, whose domain name does, ignoring case.
+// ByDNS returns the tenant whose name equals the value, ignoring case.
 func (s *Store) ByDNS(value string) (*model.Tenant, bool) {
 	tenants := *s.current.Load()
-	tenant, ok := utils.Find(tenants, func(tenant *model.Tenant) bool {
+	return utils.Find(tenants, func(tenant *model.Tenant) bool {
 		return strings.EqualFold(tenant.Name, value)
 	})
-	if !ok {
-		tenant, ok = utils.Find(tenants, func(tenant *model.Tenant) bool {
-			return tenant.DomainName != "" && strings.EqualFold(tenant.DomainName, value)
-		})
-	}
-	return tenant, ok
 }

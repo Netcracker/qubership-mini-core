@@ -12,7 +12,6 @@ const StatusActive = "ACTIVE"
 type Tenant struct {
 	ExternalID string `json:"externalId"`
 	Name       string `json:"name"`
-	DomainName string `json:"domainName"`
 	Namespace  string `json:"namespace"`
 	Status     string `json:"status"`
 }

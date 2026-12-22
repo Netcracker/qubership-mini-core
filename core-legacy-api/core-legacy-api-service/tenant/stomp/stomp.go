@@ -83,7 +83,7 @@ func changed(previous, next []*model.Tenant) []*model.Tenant {
 		}
 
 		old, existed := before[tenantKey(tenant)]
-		if !existed || old.Name != tenant.Name || old.DomainName != tenant.DomainName || old.Namespace != tenant.Namespace {
+		if !existed || old.Name != tenant.Name || old.Namespace != tenant.Namespace {
 			result = append(result, tenant)
 		}
 	}

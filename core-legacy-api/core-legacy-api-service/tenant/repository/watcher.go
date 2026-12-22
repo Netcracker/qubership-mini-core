@@ -28,8 +28,21 @@ type Watcher struct {
 type entry struct {
 	ExternalID string `json:"externalId"`
 	Name       string `json:"name"`
-	DomainName string `json:"domainName"`
 	Namespace  string `json:"namespace"`
+}
+
+// UnmarshalJSON rejects the removed domainName field explicitly, so an old tenants file fails loudly instead of being
+// served without it.
+func (e *entry) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if _, ok := raw["domainName"]; ok {
+		return fmt.Errorf("domainName is deprecated and no longer supported")
+	}
+	type plain entry
+	return json.Unmarshal(data, (*plain)(e))
 }
 
 // document is the current tenants file shape: the tenants (each optionally with its own routes) and the common routes in
@@ -69,7 +82,6 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 		tenants = append(tenants, &model.Tenant{
 			ExternalID: e.ExternalID,
 			Name:       e.Name,
-			DomainName: e.DomainName,
 			Namespace:  e.Namespace,
 			Status:     model.StatusActive,
 		})

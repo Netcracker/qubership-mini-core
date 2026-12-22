@@ -28,6 +28,21 @@ func writeFile(t *testing.T, name, content string) string {
 	return path
 }
 
+func TestLoadRejectsDeprecatedDomainName(t *testing.T) {
+	for name, content := range map[string]string{
+		"object file": `{"tenants": [{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default", "domainName": "acme.example.com", "routes": []}]}`,
+		"bare array":  `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default", "domainName": "", "routes": []}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeFile(t, "tenants.json", content)
+
+			_, err := load(path)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "domainName is deprecated")
+		})
+	}
+}
+
 func TestLoadAbsentFileIsEmpty(t *testing.T) {
 	routes, err := load(filepath.Join(t.TempDir(), "missing.json"))
 

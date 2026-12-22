@@ -77,12 +77,12 @@ const (
 	twoTenantsFile = `[
 	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
 	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+	 "namespace": "junit-in-k8s"}
 ]`
 	threeTenantsFile = `[
 	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
 	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"},
+	 "namespace": "junit-in-k8s"},
 	{"externalId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}
 ]`
 )

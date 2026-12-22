@@ -47,6 +47,20 @@ type tenantEntry struct {
 	Routes     []routes.Route `json:"routes"`
 }
 
+// UnmarshalJSON rejects the removed domainName field explicitly, so an old tenants file fails loudly instead of being
+// served without it.
+func (e *tenantEntry) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if _, ok := raw["domainName"]; ok {
+		return fmt.Errorf("domainName is deprecated and no longer supported")
+	}
+	type plain tenantEntry
+	return json.Unmarshal(data, (*plain)(e))
+}
+
 // routesFile is the current tenants file shape. The top-level Routes are common routes visible to every tenant; routes
 // inside a tenant are owned by that tenant.
 type routesFile struct {
