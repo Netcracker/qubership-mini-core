@@ -80,7 +80,7 @@ the name the old release used, which the pipeline's own `DEPLOYMENT_RESOURCE_NAM
 
 ## Links
 
-- Served API and deployment: [docs/07-tenant-manager-read-api.md](../../../core-legacy-api/docs/07-tenant-manager-read-api.md)
+- Served API and deployment: [docs/07-tenant-manager-read-api.md](../../../../core-legacy-api/docs/07-tenant-manager-read-api.md)
 - Platform contract: control-plane's `RouteConfiguration` (`docs/mesh/development-guide.md` in
   `qubership-core-control-plane`), core-operator's `kind: Mesh` wrapper.
 - Reference templates: `tenant-manager/helm-templates/tenant-manager/templates/annotations-httproutes.yaml` and
