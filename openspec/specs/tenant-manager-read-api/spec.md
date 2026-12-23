@@ -7,6 +7,12 @@ mounted configuration instead of a tenant-manager database.
 
 ## Requirements
 
+### Requirement: domainName is deprecated and rejected
+
+The removed `domainName` field SHALL NOT be accepted. A tenants file entry that contains a `domainName` key, even with an
+empty value, SHALL be treated as malformed with the error `domainName is deprecated and no longer supported`, so it never
+replaces the served tenant snapshot and route reads answer `500`.
+
 #### Scenario: Tenants file carries domainName
 
 - **WHEN** a loaded tenants file contains a tenant entry with `domainName`

@@ -20,9 +20,9 @@ none of these paths and publishes no `tenant-manager` Service or route; see [Dec
 | `GET` | `/api/v4/tenant-manager/registration/tenants?dns={dns}` | `externalId` by tenant name |
 | `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/name` | tenant name by `externalId`, as a raw string |
 
-Everything else tenant-manager offers is absent: the registration `POST`, the `/namespace` per-field endpoint,
-`/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under `/manage`. There are no
-`/api/v1` or `/api/v1/site-management` reads; those paths answer `404`.
+Everything else tenant-manager offers is absent: the registration `POST`, the `/domainName` and `/namespace` per-field
+endpoints, `/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under `/manage`. There are
+no `/api/v1` or `/api/v1/site-management` reads; those paths answer `404`.
 
 ## Tenant fields
 
