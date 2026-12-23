@@ -127,15 +127,6 @@ func (r Route) URL(protocol string) string {
 	return fmt.Sprintf("%s://%s/%s", protocol, r.Host, path)
 }
 
-// HostsByService groups the hosts of the given routes by service ID, without duplicates.
-func HostsByService(routes []Route) map[string][]string {
-	hosts := map[string][]string{}
-	for _, route := range routes {
-		hosts[route.ID] = appendUnique(hosts[route.ID], route.Host)
-	}
-	return hosts
-}
-
 func appendUnique(values []string, value string) []string {
 	for _, existing := range values {
 		if existing == value {

@@ -88,13 +88,3 @@ func TestURL(t *testing.T) {
 		})
 	}
 }
-
-func TestHostsByServiceGroupsAndDeduplicates(t *testing.T) {
-	routes := []Route{
-		{ID: "ui", Host: "ui.example.com"},
-		{ID: "ui", Host: "ui.example.com"},
-		{ID: "ui", Host: "ui-2.example.com"},
-	}
-
-	assert.Equal(t, map[string][]string{"ui": {"ui.example.com", "ui-2.example.com"}}, HostsByService(routes))
-}
