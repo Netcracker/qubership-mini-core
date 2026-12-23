@@ -701,27 +701,6 @@ paths:
       summary: Find a tenant identifier by name
       tags:
       - Tenant Manager
-  /api/v4/tenant-manager/registration/tenants/{id}/domainName:
-    get:
-      description: 'Always answers 410 Gone: domainName is deprecated and no longer supported.'
-      parameters:
-      - description: Tenant externalId
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "410":
-          description: domainName is deprecated and no longer supported
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Deprecated domainName endpoint
-      tags:
-      - Tenant Manager
   /api/v4/tenant-manager/registration/tenants/{id}/name:
     get:
       description: |-

@@ -7,24 +7,11 @@ mounted configuration instead of a tenant-manager database.
 
 ## Requirements
 
-### Requirement: domainName is deprecated and rejected
-
-The removed `domainName` field SHALL NOT be accepted. A tenants file entry that contains a `domainName` key, even with an
-empty value, SHALL be treated as malformed with the error `domainName is deprecated and no longer supported`, so it never
-replaces the served tenant snapshot and route reads answer `500`. The legacy endpoint
-`GET /api/v4/tenant-manager/registration/tenants/{id}/domainName` SHALL answer `410 Gone` with
-`{"error":"domainName is deprecated and no longer supported"}`.
-
 #### Scenario: Tenants file carries domainName
 
 - **WHEN** a loaded tenants file contains a tenant entry with `domainName`
 - **THEN** the file is rejected with `domainName is deprecated and no longer supported`
 - **AND** the route reads answer `500` instead of serving the entry without the field
-
-#### Scenario: Deprecated endpoint called
-
-- **WHEN** a client calls `GET /api/v4/tenant-manager/registration/tenants/{id}/domainName`
-- **THEN** the response is `410 Gone` with `{"error":"domainName is deprecated and no longer supported"}`
 
 ### Requirement: Tenant snapshot from an optional mounted file
 

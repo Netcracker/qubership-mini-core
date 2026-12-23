@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The existing tenant-manager paths and the site-management paths that must now answer 404.
+// The existing tenant-manager paths and the removed paths that must answer 404 when declarative mode is off.
 var declarativePaths = []string{
 	"/api/v4/tenant-manager/manage/tenants",
 	"/api/v4/tenant-manager/registration/tenants",

@@ -154,18 +154,6 @@ func (ctrl *Controller) FindTenantIDByDNS(c *fiber.Ctx) error {
 	return c.Status(http.StatusOK).SendString(tenant.ExternalID)
 }
 
-// DeprecatedDomainName godoc
-// @Summary Deprecated domainName endpoint
-// @Description Always answers 410 Gone: domainName is deprecated and no longer supported.
-// @Tags Tenant Manager
-// @Produce application/json
-// @Param id path string true "Tenant externalId"
-// @Failure 410 {object} map[string]string "domainName is deprecated and no longer supported"
-// @Router /api/v4/tenant-manager/registration/tenants/{id}/domainName [get]
-func (ctrl *Controller) DeprecatedDomainName(c *fiber.Ctx) error {
-	return c.Status(http.StatusGone).JSON(fiber.Map{"error": "domainName is deprecated and no longer supported"})
-}
-
 // GetTenantNameByExternalID godoc
 // @Summary Get a tenant name
 // @Description Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare

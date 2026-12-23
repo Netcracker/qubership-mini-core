@@ -131,38 +131,6 @@
                 }
             }
         },
-        "/api/v4/tenant-manager/registration/tenants/{id}/domainName": {
-            "get": {
-                "description": "Always answers 410 Gone: domainName is deprecated and no longer supported.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Tenant Manager"
-                ],
-                "summary": "Deprecated domainName endpoint",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant externalId",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "410": {
-                        "description": "domainName is deprecated and no longer supported",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v4/tenant-manager/registration/tenants/{id}/name": {
             "get": {
                 "description": "Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare\nname under a JSON content type, not a JSON string. A value that is not a UUID, as well as one that\nmatches no tenant, answers 404, because tenant-manager rejects a malformed path value before its handler.",

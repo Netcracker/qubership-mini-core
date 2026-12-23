@@ -19,7 +19,6 @@ none of these paths and publishes no `tenant-manager` Service or route; see [Dec
 | `GET` | `/api/v4/tenant-manager/manage/tenants/{objectId}` | one tenant, matched by `externalId`, with services and routes |
 | `GET` | `/api/v4/tenant-manager/registration/tenants?dns={dns}` | `externalId` by tenant name |
 | `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/name` | tenant name by `externalId`, as a raw string |
-| `GET` | `/api/v4/tenant-manager/registration/tenants/{id}/domainName` | always `410 Gone`: `domainName` is deprecated |
 
 Everything else tenant-manager offers is absent: the registration `POST`, the `/namespace` per-field endpoint,
 `/tenants/{externalId}/namespaces`, `/assets/{tenantUuid}`, and the write endpoints under `/manage`. There are no
@@ -147,14 +146,6 @@ $ curl -s 'localhost:8080/api/v4/tenant-manager/registration/tenants?dns=probe'
 ```
 
 No match, an empty or absent `dns`, and a matched tenant without an `externalId` all answer `404` with an empty body.
-
-### Deprecated domainName
-
-`domainName` is deprecated and never used. A tenants file that carries a `domainName` key in any tenant entry is
-rejected as malformed, so reads answer `500` with the error `domainName is deprecated and no longer supported` instead of
-serving the entry without it. The legacy per-field endpoint
-`GET /api/v4/tenant-manager/registration/tenants/{id}/domainName` always answers `410 Gone` with
-`{"error":"domainName is deprecated and no longer supported"}`.
 
 ## Get a tenant name
 

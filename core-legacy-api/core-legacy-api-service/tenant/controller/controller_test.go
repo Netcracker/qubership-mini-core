@@ -83,7 +83,6 @@ func newTestApp(t *testing.T, tenants []*model.Tenant) *fiber.App {
 	api.Get("/manage/tenants", controller.GetTenants)
 	api.Get("/manage/tenants/:objectId", controller.GetTenantByExternalID)
 	api.Get("/registration/tenants", controller.FindTenantIDByDNS)
-	api.Get("/registration/tenants/:id/domainName", controller.DeprecatedDomainName)
 	api.Get("/registration/tenants/:id/name", controller.GetTenantNameByExternalID)
 	return app
 }
@@ -238,22 +237,6 @@ func TestFindTenantIDWithoutExternalID(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	assert.Empty(t, body)
-}
-
-func TestDeprecatedDomainName(t *testing.T) {
-	app := newTestApp(t, tenantsOf(t, twoTenantsJSON))
-
-	for _, target := range []string{
-		"/api/v4/tenant-manager/registration/tenants/" + defaultTenantID + "/domainName",
-		"/api/v4/tenant-manager/registration/tenants/1eb04a1e-80da-413a-af2d-628960becca7/domainName",
-	} {
-		t.Run(target, func(t *testing.T) {
-			resp, body := doGet(t, app, target)
-
-			assert.Equal(t, http.StatusGone, resp.StatusCode)
-			assert.Contains(t, body, "domainName is deprecated")
-		})
-	}
 }
 
 func TestGetTenantNameByExternalID(t *testing.T) {
