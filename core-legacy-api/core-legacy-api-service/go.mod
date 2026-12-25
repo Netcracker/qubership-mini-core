@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/gofiber/fiber/v3 v3.8.0
-	github.com/gofiber/utils/v2 v2.6.6
+	github.com/gofiber/utils/v2 v2.6.7
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/consul/api v1.35.1
 	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.2
