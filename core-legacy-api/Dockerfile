@@ -4,7 +4,7 @@ COPY core-legacy-api-service/ .
 RUN go mod download
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o core-legacy-api ./cmd/core-legacy-api-service
 
-FROM ghcr.io/netcracker/qubership-core-base:alpine-2.6.2@sha256:e8f95ea40d06ac086ab2e378d610ffd1e8df1c79bbd475af299800551de7a766 AS run
+FROM ghcr.io/netcracker/qubership-core-base:alpine-2.6.3@sha256:ec33616e334d1880c270985e5912217ee69619bf7444051c746b8b0e3f450b6c AS run
 COPY --chown=10001:0 --chmod=555 --from=build /app/core-legacy-api /app/core-legacy-api
 COPY --chown=10001:0 --chmod=444 --from=build /app/application.yaml /app/
 COPY --chown=10001:0 --chmod=444 --from=build app/docs/swagger.json /app/
