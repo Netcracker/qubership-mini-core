@@ -7,11 +7,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/health"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/tracing"
-	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3"
-	"github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3/server"
+	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2"
+	"github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2/server"
 	"github.com/netcracker/qubership-core-lib-go-rest-utils/v2/consul-propertysource"
 	"github.com/netcracker/qubership-core-lib-go-rest-utils/v2/podsecrets-propertysource"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
@@ -20,16 +20,16 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/repository"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
 
 var (
-	ctx, globalCancel = context.WithCancel(
-		context.WithValue(
-			context.Background(), "requestId", "",
-		),
-	)
-	logger        = logging.GetLogger("Server")
-	shutdownHooks []func()
+	ctx, globalCancel = context.WithCancel(context.Background())
+	logger            = logging.GetLogger("Server")
+	shutdownHooks     []func()
 )
 
 func RunService() {
@@ -38,8 +38,6 @@ func RunService() {
 	sources := configloader.BasePropertySources()
 	sources = podsecrets.AddPodSecretsPropertySource(sources)
 	configloader.InitWithSourcesArray(append(sources, consulPS))
-
-	consul.StartWatchingForPropertiesWithRetry(ctx, consulPS, func(event interface{}, err error) {})
 
 	consulService, err := config.InitConsulConfiguration(ctx)
 	if err != nil {
@@ -59,6 +57,7 @@ func RunService() {
 	}
 
 	app, err := fiberserver.New(fiber.Config{
+		Network:      fiber.NetworkTCP,
 		ErrorHandler: config.FiberErrorHandler,
 	}).
 		WithPrometheus("/prometheus").
@@ -70,24 +69,43 @@ func RunService() {
 		logger.Errorf("Error while create app because: %s", err.Error())
 		panic(err)
 	}
-	app.Use(func(c fiber.Ctx) error {
-		requestHeaders := map[string]interface{}{}
-		for key, value := range c.Request().Header.All() {
-			requestHeaders[string(key)] = string(value)
-		}
-		var ctx = c.Context()
-		ctx = ctxmanager.InitContext(ctx, requestHeaders)
-
-		c.SetContext(ctx)
-		return c.Next()
-	})
 
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
 
+	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
+		tenantService := tenantservice.New(repository.New(tenantsFilepath))
+		stompServer := stomp.New(tenantService)
+
+		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
+		// client that connects right after startup is served real tenants, and every later snapshot travels from the
+		// watcher through the store into the stream. A broken mount stops the process here rather than serving a tenant
+		// list the file contradicts.
+		if err := tenantService.Start(ctx); err != nil {
+			logger.Errorf("Cannot start the tenant store: %v", err)
+			panic(err)
+		}
+
+		tenantController := controller.New(tenantService)
+
+		api := app.Group("/api/v4/tenant-manager")
+		api.Get("/manage/tenants", tenantController.GetTenants)
+		api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+		api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+		api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+
+		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
+		// children are both served. A SockJS client asks for /info before it opens the socket; that path comes first,
+		// because Fiber matches in registration order and the wildcard would answer it as a failed upgrade.
+		api.Get("/watch/info", stompServer.Info)
+		api.Get("/watch", stompServer.Handle)
+		api.Get("/watch/*", stompServer.Handle)
+	}
+
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger
-	app.Get("/swagger-ui/swagger.json", func(ctx fiber.Ctx) error {
+	app.Get("/swagger-ui/swagger.json", func(ctx *fiber.Ctx) error {
 		ctx.Set("Content-Type", "application/json")
 		return ctx.Status(http.StatusOK).SendString(docs.SwaggerInfo.ReadDoc())
 	})
@@ -118,7 +136,7 @@ func RunService() {
 
 	registerShutdownHooks()
 
-	server.StartServer(app, "http.server.bind", fiber.ListenConfig{ListenerNetwork: fiber.NetworkTCP})
+	server.StartServer(app, "http.server.bind")
 }
 
 func registerShutdownHooks() {
@@ -149,11 +167,11 @@ func registerProbeEndpoints(app *fiber.App, healthService, readinessService heal
 
 func createProbeEndpoint(service health.HealthService) fiber.Handler {
 	service.Start()
-	return func(c fiber.Ctx) error {
+	return func(c *fiber.Ctx) error {
 		result := service.GetHealth()
 		if result == nil {
-			return c.Status(http.StatusServiceUnavailable).JSON(map[string]interface{}{"status": "DOWN"}, fiber.MIMEApplicationJSON)
+			return c.Status(http.StatusServiceUnavailable).JSON(map[string]interface{}{"status": "DOWN"})
 		}
-		return c.Status(result.GetStatusCode()).JSON(result.GetHealthMap(), fiber.MIMEApplicationJSON)
+		return c.Status(result.GetStatusCode()).JSON(result.GetHealthMap())
 	}
 }

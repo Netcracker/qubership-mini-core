@@ -15,6 +15,153 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v4/tenant-manager/manage/tenants": {
+            "get": {
+                "description": "Returns every tenant of the mounted tenants file. The search and routes parameters are accepted for\ncompatibility and do not filter the response: every tenant is reported as ACTIVE.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tenant Manager"
+                ],
+                "summary": "Get the tenant list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Ignored, accepted for compatibility",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Ignored, accepted for compatibility",
+                        "name": "routes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "All tenants",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v4/tenant-manager/manage/tenants/{objectId}": {
+            "get": {
+                "description": "Returns the tenant whose externalId equals the path value. The parameter is named objectId and parsed as a\nUUID for compatibility with tenant-manager; the tenant data itself carries no objectId.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tenant Manager"
+                ],
+                "summary": "Get one tenant",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant externalId",
+                        "name": "objectId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tenant",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant"
+                        }
+                    },
+                    "400": {
+                        "description": "ObjectId is not a UUID",
+                        "schema": {
+                            "$ref": "#/definitions/tenant_controller.invalidObjectID"
+                        }
+                    },
+                    "404": {
+                        "description": "No tenant with that identifier",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v4/tenant-manager/registration/tenants": {
+            "get": {
+                "description": "Returns the externalId of the tenant whose name, or failing that whose domainName, equals the dns parameter,\nignoring case. Answers 404 with an empty body when nothing matches or the tenant has no externalId.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Tenant Manager"
+                ],
+                "summary": "Find a tenant identifier by name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant name or domain name",
+                        "name": "dns",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tenant externalId",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v4/tenant-manager/registration/tenants/{id}/name": {
+            "get": {
+                "description": "Returns the name of the tenant whose externalId equals the path value, as tenant-manager does: the bare\nname under a JSON content type, not a JSON string. A value that is not a UUID, as well as one that\nmatches no tenant, answers 404, because tenant-manager rejects a malformed path value before its handler.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tenant Manager"
+                ],
+                "summary": "Get a tenant name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant externalId",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tenant name",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "There is no tenant with such id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/applications": {
             "get": {
                 "description": "Returns list of configured applications with their profiles",
@@ -31,7 +178,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/model.ApplicationWithProfiles"
+                                "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles"
                             }
                         }
                     },
@@ -848,7 +995,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "model.ApplicationWithProfiles": {
+        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_model.ApplicationWithProfiles": {
             "type": "object",
             "properties": {
                 "name": {
@@ -859,6 +1006,26 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_model.Tenant": {
+            "type": "object",
+            "properties": {
+                "domainName": {
+                    "type": "string"
+                },
+                "externalId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },
@@ -902,6 +1069,14 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "tenant_controller.invalidObjectID": {
+            "type": "object",
+            "properties": {
+                "errorMessage": {
+                    "type": "string"
                 }
             }
         }

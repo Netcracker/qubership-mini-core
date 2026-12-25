@@ -1,13 +1,15 @@
 package lib
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
+	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/apiversion"
 	"github.com/netcracker/qubership-core-lib-go-actuator-common/v2/health"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +26,7 @@ func newProbeTestApp(t *testing.T) *fiber.App {
 
 	app := fiber.New()
 	registerProbeEndpoints(app, healthService, readinessService)
-	app.Get("/:application/:profile", func(c fiber.Ctx) error {
+	app.Get("/:application/:profile", func(c *fiber.Ctx) error {
 		return c.JSON(map[string]interface{}{"name": c.Params("application")})
 	})
 	return app
@@ -59,4 +61,23 @@ func TestProbeEndpoints(t *testing.T) {
 			assert.Equal(t, tc.wantStatus, payload["status"], "GET %s", tc.path)
 		})
 	}
+}
+
+// TestApiVersionInfo proves the file the image ships is the one /api-version serves: the endpoint parses it at runtime,
+// so a malformed or incomplete file would turn that endpoint into a 500.
+func TestApiVersionInfo(t *testing.T) {
+	service, err := apiversion.NewApiVersionService(apiversion.ApiVersionConfig{
+		PathToApiVersionInfoFile: "../api-version-info.json",
+	})
+	require.NoError(t, err)
+
+	version, err := service.GetApiVersion(context.Background())
+	require.NoError(t, err)
+	require.NotEmpty(t, version.Specs)
+
+	roots := make([]string, 0, len(version.Specs))
+	for _, spec := range version.Specs {
+		roots = append(roots, spec.SpecRootUrl)
+	}
+	assert.ElementsMatch(t, []string{"/", "/api"}, roots, "the config-server API and the tenant-manager API")
 }

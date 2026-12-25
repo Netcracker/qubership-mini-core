@@ -1,0 +1,98 @@
+{{- if and (eq .Values.SERVICE_MESH_TYPE "Istio") (empty .Values.BASELINE_ORIGIN) .Values.DECLARATIVE_TENANT_ENABLED }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-tenant-manager-internal-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  parentRefs:
+    - group: ''
+      kind: Service
+      name: 'internal-gateway-service'
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v4/tenant-manager
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: 'tenant-manager'
+          port: 8080
+          weight: 1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-tenant-manager-private-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  parentRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: Gateway
+      name: 'private-gateway'
+    - group: ''
+      kind: Service
+      name: 'internal-gateway-service'
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v4/tenant-manager/manage
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: 'tenant-manager'
+          port: 8080
+          weight: 1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: '{{ .Values.SERVICE_NAME }}-tenant-manager-public-routes'
+  namespace: '{{ .Values.NAMESPACE }}'
+  labels:
+    app.kubernetes.io/name: '{{ .Values.SERVICE_NAME }}'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    app.kubernetes.io/processed-by-operator: 'istiod'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+    deployer.cleanup/allow: 'true'
+spec:
+  parentRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: Gateway
+      name: 'public-gateway'
+    - group: 'gateway.networking.k8s.io'
+      kind: Gateway
+      name: 'private-gateway'
+    - group: ''
+      kind: Service
+      name: 'internal-gateway-service'
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v4/tenant-manager/registration
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: 'tenant-manager'
+          port: 8080
+          weight: 1
+{{- end }}
