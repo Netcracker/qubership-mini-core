@@ -66,8 +66,8 @@ func eventBody(e event) ([]byte, error) {
 }
 
 // changed returns the tenants a subscriber has to be told about: every tenant that appears for the first time and every
-// tenant whose name, domain name or namespace differs. Tenants are identified by their externalId; an entry without one
-// cannot be identified, so it is left out.
+// tenant whose name or namespace differs. Tenants are identified by their externalId; an entry without one cannot be
+// identified, so it is left out.
 func changed(previous, next []*model.Tenant) []*model.Tenant {
 	before := make(map[string]*model.Tenant, len(previous))
 	for _, tenant := range previous {

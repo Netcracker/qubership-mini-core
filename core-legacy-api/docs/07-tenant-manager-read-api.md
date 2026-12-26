@@ -39,7 +39,7 @@ served as an empty string, and an empty list is `[]`.
 | `routes` | The tenant's trusted hosts: its own hosts, the general hosts and the common external hosts. The list read fills it only for `routes=true`; the single-tenant read always fills it. |
 
 Entries are served exactly as the file lists them: nothing is checked, filtered or reordered. A value repeated across
-entries is not rejected; a lookup answers with the last entry carrying it.
+entries is not rejected; a lookup answers with the first entry carrying it.
 
 A tenant with an empty `externalId` is listed, but the remaining endpoints cannot reach it: the identifier, DNS and
 name lookups have nothing to return.
@@ -216,8 +216,10 @@ metadata fields of the file format (`externalId`, `name` and `namespace`); unkno
 `domainName` key, which is rejected as deprecated, and a `status` key has no effect. The routes are described under
 [Route data](#route-data).
 
-The file is optional. Without it, and while it is unreadable or malformed, the service serves the tenants it loaded
-last - an empty list at startup - and the readiness probe stays green.
+The file is optional. When it is absent at startup, the service starts with an empty tenant list and the readiness
+probe stays green. When the file exists but cannot be read or parsed at startup, the service fails to start rather than
+serve a tenant list the file contradicts. After startup, a file that cannot be parsed never replaces the last
+successfully loaded snapshot, and a file that disappears is served as an empty list.
 
 ## Reloading
 

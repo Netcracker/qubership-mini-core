@@ -173,3 +173,77 @@ SHALL publish no route.
 
 - **WHEN** the flag is true and `BASELINE_ORIGIN` is set
 - **THEN** no `HTTPRoute` and no `Mesh` resource for tenant-manager is rendered
+
+## MODIFIED Requirements
+
+### Requirement: List all tenants
+
+`GET /api/v4/tenant-manager/manage/tenants` SHALL answer `200` with a JSON array holding every tenant of the snapshot, and
+`[]` when the snapshot is empty. Every element SHALL carry the tenant representation: `services` is filled for every
+tenant, and `routes` is filled only when `routes=true` (otherwise `routes` is `[]`). The `search` query parameter SHALL
+be accepted and SHALL NOT filter the response.
+
+#### Scenario: Several tenants loaded
+
+- **WHEN** the snapshot holds three tenants and the endpoint is called
+- **THEN** the response is a JSON array with those three tenants
+
+#### Scenario: Empty snapshot
+
+- **WHEN** no tenant is loaded and the endpoint is called
+- **THEN** the response is `200` with `[]`
+
+#### Scenario: Search parameter supplied
+
+- **WHEN** the endpoint is called with `search=status=ACTIVE`
+- **THEN** every tenant of the snapshot is returned, unfiltered
+
+### Requirement: Get one tenant by identifier
+
+`GET /api/v4/tenant-manager/manage/tenants/{objectId}` SHALL match the path value against a tenant's `externalId`. The
+response SHALL carry the tenant representation with both `services` and `routes` filled. A value that is not a UUID SHALL
+answer `400` with the body `{"errorMessage":"ObjectId = <value> is not valid"}`. A UUID that matches no tenant, including a
+tenant served without an `externalId`, SHALL answer `404` with the body
+`Tenant with objectId = <value> was not found`.
+
+#### Scenario: Known identifier
+
+- **WHEN** the path value is the `externalId` of a loaded tenant
+- **THEN** the response is `200` with that tenant
+
+#### Scenario: Value is not a UUID
+
+- **WHEN** the path value is `foobar`
+- **THEN** the response is `400` with `{"errorMessage":"ObjectId = foobar is not valid"}`
+
+#### Scenario: Unknown identifier
+
+- **WHEN** the path value is a UUID that no loaded tenant carries
+- **THEN** the response is `404` with `Tenant with objectId = <value> was not found`
+
+### Requirement: Tenant representation
+
+A returned tenant SHALL carry `externalId`, `name`, `namespace`, `status`, `services` and `routes`. `status` SHALL always
+be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a string the tenants file leaves out
+SHALL be served as an empty string, and an empty service or route list SHALL be `[]`. The removed `domainName` field
+SHALL NOT appear in the response.
+
+#### Scenario: Tenant with every field set
+
+- **WHEN** a tenant has `externalId`, `name` and `namespace`
+- **THEN** all six fields appear with `status` equal to `ACTIVE`, `services` and `routes` as arrays, and no `domainName`
+
+#### Scenario: Tenant without namespace
+
+- **WHEN** a loaded tenant has no `namespace`
+- **THEN** `namespace` appears as an empty string and the other fields keep their values
+
+#### Scenario: Tenant without externalId
+
+- **WHEN** a tenant is served without an `externalId`
+- **THEN** `externalId` appears as an empty string and the remaining fields keep their values
+
+#### Scenario: No null in the response
+
+- **WHEN** any tenant is returned by the list or the by-id endpoint
+- **THEN** the JSON carries no `null` and no field is omitted

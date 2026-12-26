@@ -90,7 +90,8 @@ the server cannot handle SHALL be answered with `ERROR`.
 ### Requirement: Snapshot on subscribe
 
 A new subscription to `/channels/tenants` SHALL receive, before any event, a `SUBSCRIBED` message carrying every tenant
-of the current snapshot in the same representation the read API serves: five fields, always present, never null.
+of the current snapshot with the tenant metadata fields `externalId`, `name`, `namespace` and `status`, always present
+and never null.
 
 #### Scenario: Two tenants loaded
 
@@ -105,9 +106,9 @@ of the current snapshot in the same representation the read API serves: five fie
 ### Requirement: Change events
 
 On a reload that changes the tenants, the service SHALL send a `MODIFIED` event carrying the tenant for every tenant that
-appears for the first time and for every tenant whose name, domain name or namespace changed. `CREATED` SHALL NOT be
-sent, because the MaaS client ignores it. A reload that leaves the tenants unchanged SHALL send nothing, and a tenant
-that disappears from the file SHALL NOT produce an event.
+appears for the first time and for every tenant whose name or namespace changed. `CREATED` SHALL NOT be sent, because
+the MaaS client ignores it. A reload that leaves the tenants unchanged SHALL send nothing, and a tenant that disappears
+from the file SHALL NOT produce an event.
 
 #### Scenario: Tenant added
 
@@ -116,7 +117,7 @@ that disappears from the file SHALL NOT produce an event.
 
 #### Scenario: Tenant changed
 
-- **WHEN** a tenant's name, domain name or namespace changes in the file
+- **WHEN** a tenant's name or namespace changes in the file
 - **THEN** every subscriber receives one `MODIFIED` event carrying the tenant with its new values
 
 #### Scenario: Content unchanged

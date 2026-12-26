@@ -55,16 +55,6 @@
         }
       ]
     },
-    "DEPLOYMENT_VERSION": {
-      "$id": "#/properties/DEPLOYMENT_VERSION",
-      "description": "Version recorded on the Core mesh routes, set by the deployment pipeline. Empty is what the runtime registrar sent, because the Deployment does not export deployment.version",
-      "examples": [
-        "v1"
-      ],
-      "internal": false,
-      "title": "The DEPLOYMENT_VERSION schema",
-      "type": "string"
-    },
     "DEPLOYMENT_SESSION_ID": {
       "$id": "#/properties/DEPLOYMENT_SESSION_ID",
       "description": "Unique identifier of deployment session used to track e2e deploy activity",
@@ -475,13 +465,38 @@
       "internal": true,
       "title": "The SERVICE_MESH_TYPE schema"
     },
+    "DEPLOYMENT_VERSION": {
+      "$id": "#/properties/DEPLOYMENT_VERSION",
+      "description": "Version recorded on the Core mesh routes, set by the deployment pipeline. Empty is what the runtime registrar sent, because the Deployment does not export deployment.version",
+      "examples": [
+        "v1"
+      ],
+      "internal": false,
+      "title": "The DEPLOYMENT_VERSION schema",
+      "type": "string"
+    },
+    "BASELINE_ORIGIN": {
+      "$id": "#/properties/BASELINE_ORIGIN",
+      "type": "string",
+      "title": "The BASELINE_ORIGIN schema",
+      "description": "Namespace of the baseline on a composite satellite. When set, the chart renders an ExternalName stub for tenant-manager instead of a Service and routes.",
+      "default": "",
+      "internal": true
+    },
+    "BASELINE_CONTROLLER": {
+      "$id": "#/properties/BASELINE_CONTROLLER",
+      "type": "string",
+      "title": "The BASELINE_CONTROLLER schema",
+      "description": "core-operator project that deployed the baseline, used in the ExternalName stub when it differs from BASELINE_ORIGIN. Empty falls back to BASELINE_ORIGIN.",
+      "default": "",
+      "internal": true
+    },
     "DECLARATIVE_TENANT_ENABLED": {
       "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
-      "$ref": "#/definitions/booleanOrString",
-      "description": "Tenants are declared at deploy time: core-legacy-api serves the tenant-manager read API, including its route data, with its Service and gateway routes, and the tenant-manager microservice is not installed",
-      "examples": [
-        false
-      ],
+      "type": "boolean",
+      "description": "Declarative tenant mode. False leaves the legacy tenant-manager and site-management services owning the paths and the Service name; true makes this service serve the tenant-manager read API, including its route data, and render the tenant-manager Service and gateway routes. A plain boolean, not a string, because the chart templates branch on it.",
+      "default": false,
+      "envSpecific": true,
       "title": "The DECLARATIVE_TENANT_ENABLED schema"
     },
     "HPA_ENABLED": {

@@ -29,7 +29,18 @@ HTTP_BUFFER_HEADER_MAX_SIZE: 10240
 K8S_SERVICE_TYPE: 'CLUSTER_IP'
 SERVICE_MESH_TYPE: 'Core'
 
+# Declarative tenant mode. False leaves the legacy tenant-manager and site-management services owning the paths and the
+# Service name; true makes this service serve the tenant-manager read API, including its route data, and render the
+# tenant-manager Service and gateway routes.
 DECLARATIVE_TENANT_ENABLED: false
+
+# In declarative tenant mode, on a satellite (BASELINE_ORIGIN set) this chart renders the tenant-manager Service as an
+# ExternalName stub to the baseline. Empty on a baseline.
+BASELINE_ORIGIN: ''
+
+# The core-operator project that deployed the baseline, for the ExternalName stub, when it differs from
+# BASELINE_ORIGIN. Empty falls back to BASELINE_ORIGIN.
+BASELINE_CONTROLLER: ''
 
 M2M_AUTH_MODE: legacy
 CONSUL_AUTH_MODE: ''
