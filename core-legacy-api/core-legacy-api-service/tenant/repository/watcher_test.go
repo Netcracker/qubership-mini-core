@@ -16,7 +16,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
-	writeFile(t, path, twoTenants)
+	writeFile(t, path, twoTenantsFile)
 
 	tenants, err := New(path).Load()
 	require.NoError(t, err)
@@ -24,6 +24,17 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, "default", tenants[0].Name)
 	assert.Equal(t, "probe", tenants[1].Name)
 	assert.Equal(t, model.StatusActive, tenants[1].Status)
+}
+
+func TestLoadKeepsReadingTheOlderTenantsArray(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	writeFile(t, path, twoTenants)
+
+	tenants, err := New(path).Load()
+
+	require.NoError(t, err)
+	require.Len(t, tenants, 2)
+	assert.Equal(t, "default", tenants[0].Name)
 }
 
 // A deployment that does not mount the ConfigMap has no file, and that is a normal state, not a failure: the repository
@@ -57,7 +68,6 @@ func TestLoadEntries(t *testing.T) {
 				{
 					ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 					Name:       "probe",
-					DomainName: "api-spec-probe",
 					Namespace:  "junit-in-k8s",
 					Status:     model.StatusActive,
 				},
@@ -115,6 +125,22 @@ func TestLoadRejectsNonArray(t *testing.T) {
 
 	_, err := New(path).Load()
 	assert.Error(t, err)
+}
+
+func TestLoadRejectsDeprecatedDomainName(t *testing.T) {
+	for name, content := range map[string]string{
+		"object file": `{"tenants": [{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default", "domainName": "acme.example.com"}]}`,
+		"bare array":  `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default", "domainName": ""}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "tenants.json")
+			writeFile(t, path, content)
+
+			_, err := New(path).Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "domainName is deprecated")
+		})
+	}
 }
 
 func TestStartDeliversTheFileThenEveryChange(t *testing.T) {
@@ -223,8 +249,20 @@ func receive(t *testing.T, delivered <-chan []*model.Tenant) []*model.Tenant {
 const twoTenants = `[
 	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
 	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
-	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+	 "namespace": "junit-in-k8s"}
 ]`
+
+const twoTenantsFile = `{
+	"tenants": [
+		{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+		{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
+		 "namespace": "junit-in-k8s",
+		 "routes": [{"id": "portal", "host": "portal.example.com"}]}
+	],
+	"routes": [
+		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"}
+	]
+}`
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()

@@ -7,11 +7,25 @@ mounted configuration instead of a tenant-manager database.
 
 ## Requirements
 
+### Requirement: domainName is deprecated and rejected
+
+The removed `domainName` field SHALL NOT be accepted. A tenants file entry that contains a `domainName` key, even with an
+empty value, SHALL be treated as malformed with the error `domainName is deprecated and no longer supported`, so it never
+replaces the served tenant snapshot and route reads answer `500`.
+
+#### Scenario: Tenants file carries domainName
+
+- **WHEN** a loaded tenants file contains a tenant entry with `domainName`
+- **THEN** the file is rejected with `domainName is deprecated and no longer supported`
+- **AND** the route reads answer `500` instead of serving the entry without the field
+
 ### Requirement: Tenant snapshot from an optional mounted file
 
 On start the service SHALL load the tenant snapshot from the JSON file at the configured path, `/etc/tenants/tenants.json`
-by default. The file is optional: when it is absent or its content cannot be parsed, the service SHALL start with an
-empty snapshot, log a warning and keep serving requests.
+by default. The file is optional: when it is absent, the service SHALL start with an empty snapshot and log a warning.
+When the file exists but cannot be read or parsed, startup SHALL fail rather than serve a tenant list the file
+contradicts. After startup, a file that cannot be parsed SHALL NOT replace the last successfully loaded snapshot; a
+warning is logged while the previous snapshot keeps being served.
 
 #### Scenario: Tenants file present
 
@@ -25,8 +39,8 @@ empty snapshot, log a warning and keep serving requests.
 
 #### Scenario: Tenants file malformed at start
 
-- **WHEN** the file exists but does not contain a valid JSON array
-- **THEN** the service starts with an empty snapshot and logs a warning
+- **WHEN** the file exists but cannot be read or does not contain valid tenant JSON
+- **THEN** startup fails with an error and the service does not serve an empty or partial tenant list
 
 #### Scenario: Tenants file malformed on reload
 
@@ -37,7 +51,7 @@ empty snapshot, log a warning and keep serving requests.
 
 Every entry of the tenants file SHALL be served, in file order, with no validation, filtering or reordering: an entry
 without a `name`, without an `externalId`, or repeating a value of another entry SHALL still be served. A lookup SHALL
-answer with the last entry that carries the requested value.
+answer with the first entry that carries the requested value.
 
 #### Scenario: Entry without name
 
@@ -52,7 +66,7 @@ answer with the last entry that carries the requested value.
 #### Scenario: Duplicate externalId
 
 - **WHEN** two entries carry the same non-empty `externalId`
-- **THEN** both are served and the by-id lookup answers with the last of them
+- **THEN** both are served and the by-id lookup answers with the first of them
 
 ### Requirement: Snapshot follows file changes without restart
 
@@ -71,14 +85,16 @@ snapshot atomically so that concurrent requests see either the old or the new sn
 
 #### Scenario: Failure during reload
 
-- **WHEN** a change makes the file unreadable
-- **THEN** requests keep being served from the last successfully loaded snapshot
+- **WHEN** a change makes the file unreadable or malformed
+- **THEN** the tenant snapshot keeps the last successfully loaded snapshot, registration lookups keep answering from
+  it, and list/detail reads that read route data directly from the file answer `500`
 
 ### Requirement: List all tenants
 
 `GET /api/v4/tenant-manager/manage/tenants` SHALL answer `200` with a JSON array holding every tenant of the snapshot, and
-`[]` when the snapshot is empty. The `search` and `routes` query parameters SHALL be accepted and SHALL NOT filter or
-change the response.
+`[]` when the snapshot is empty. Every element SHALL carry the tenant representation: `services` is filled for every
+tenant, and `routes` is filled only when `routes=true` (otherwise `routes` is `[]`). The `search` query parameter SHALL
+be accepted and SHALL NOT filter the response.
 
 #### Scenario: Several tenants loaded
 
@@ -97,9 +113,10 @@ change the response.
 
 ### Requirement: Get one tenant by identifier
 
-`GET /api/v4/tenant-manager/manage/tenants/{objectId}` SHALL match the path value against a tenant's `externalId`. A value
-that is not a UUID SHALL answer `400` with the body `{"errorMessage":"ObjectId = <value> is not valid"}`. A UUID that
-matches no tenant, including a tenant served without an `externalId`, SHALL answer `404` with the body
+`GET /api/v4/tenant-manager/manage/tenants/{objectId}` SHALL match the path value against a tenant's `externalId`. The
+response SHALL carry the tenant representation with both `services` and `routes` filled. A value that is not a UUID SHALL
+answer `400` with the body `{"errorMessage":"ObjectId = <value> is not valid"}`. A UUID that matches no tenant, including a
+tenant served without an `externalId`, SHALL answer `404` with the body
 `Tenant with objectId = <value> was not found`.
 
 #### Scenario: Known identifier
@@ -120,18 +137,13 @@ matches no tenant, including a tenant served without an `externalId`, SHALL answ
 ### Requirement: Resolve a tenant by DNS name
 
 `GET /api/v4/tenant-manager/registration/tenants?dns={dns}` SHALL answer `200` with `text/plain;charset=UTF-8` holding the
-bare `externalId` of the tenant whose `name`, or failing that whose `domainName`, equals the parameter ignoring case. The
-body SHALL carry no quotes and no trailing newline. When nothing matches, when the matched tenant's `externalId` is empty,
-or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty body.
+bare `externalId` of the tenant whose `name` equals the parameter ignoring case. The body SHALL carry no quotes and no
+trailing newline. When nothing matches, when the matched tenant's `externalId` is empty, or when `dns` is absent or
+empty, the endpoint SHALL answer `404` with an empty body.
 
 #### Scenario: Match on name
 
 - **WHEN** `dns` equals a loaded tenant's `name`
-- **THEN** the response is `200 text/plain` with that tenant's `externalId`
-
-#### Scenario: Match on domainName
-
-- **WHEN** `dns` equals no `name` but equals a loaded tenant's `domainName`
 - **THEN** the response is `200 text/plain` with that tenant's `externalId`
 
 #### Scenario: Match ignores case
@@ -141,7 +153,7 @@ or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty 
 
 #### Scenario: No match
 
-- **WHEN** `dns` equals neither a `name` nor a `domainName`
+- **WHEN** `dns` equals no loaded tenant's `name`
 - **THEN** the response is `404` with an empty body
 
 #### Scenario: Matched tenant has no externalId
@@ -152,7 +164,7 @@ or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty 
 #### Scenario: Duplicate name in the file
 
 - **WHEN** two loaded tenants carry the same `name` and `dns` equals it
-- **THEN** the response is `200` with the `externalId` of the last of them in file order
+- **THEN** the response is `200` with the `externalId` of the first of them in file order
 - **AND** the tenant list still shows both entries, because duplicates are served as written rather than rejected or
   deduplicated
 
@@ -163,19 +175,20 @@ or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty 
 
 ### Requirement: Tenant representation
 
-A returned tenant SHALL carry exactly `externalId`, `name`, `domainName`, `namespace` and `status`. `status` SHALL always
-be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a value the tenants file leaves out SHALL
-be served as an empty string.
+A returned tenant SHALL carry `externalId`, `name`, `namespace`, `status`, `services` and `routes`. `status` SHALL always
+be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a string the tenants file leaves out
+SHALL be served as an empty string, and an empty service or route list SHALL be `[]`. The removed `domainName` field
+SHALL NOT appear in the response.
 
 #### Scenario: Tenant with every field set
 
-- **WHEN** a tenant has `externalId`, `name`, `domainName` and `namespace`
-- **THEN** all five fields appear with `status` equal to `ACTIVE`
+- **WHEN** a tenant has `externalId`, `name` and `namespace`
+- **THEN** all six fields appear with `status` equal to `ACTIVE`, `services` and `routes` as arrays, and no `domainName`
 
-#### Scenario: Tenant without domainName and namespace
+#### Scenario: Tenant without namespace
 
-- **WHEN** a loaded tenant has neither `domainName` nor `namespace`
-- **THEN** both appear as empty strings and the other three fields keep their values
+- **WHEN** a loaded tenant has no `namespace`
+- **THEN** `namespace` appears as an empty string and the other fields keep their values
 
 #### Scenario: Tenant without externalId
 
