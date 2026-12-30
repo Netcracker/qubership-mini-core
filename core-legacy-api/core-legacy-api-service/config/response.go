@@ -61,8 +61,7 @@ func FiberErrorHandler(c *fiber.Ctx, err error) error {
 		statusCode = http.StatusNotFound
 		message = ErrNotFound.Error()
 	default:
-		var fiberErr *fiber.Error
-		if errors.As(err, &fiberErr) {
+		if fiberErr, ok := errors.AsType[*fiber.Error](err); ok {
 			statusCode = fiberErr.Code
 			message = formatHTTPStatusMessage(statusCode)
 		}

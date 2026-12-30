@@ -155,7 +155,7 @@ func (ctrl *ConfigController) FindOneYaml(c *fiber.Ctx) error {
 
 	yamlBytes, err := marshalWithSingleQuotes(nested)
 	if err != nil {
-		return LogError(ctrl.logger, c.Context(), "failed to marshal YAML for application=%s profiles=%v: %w", req.application, req.profiles, err)
+		return LogError(ctrl.logger, c.UserContext(), "failed to marshal YAML for application=%s profiles=%v: %w", req.application, req.profiles, err)
 	}
 	return RespondWithBytes(c, http.StatusOK, yamlBytes)
 }
@@ -249,7 +249,7 @@ func (ctrl *ConfigController) AddProperties(c *fiber.Ctx) error {
 
 	rawProperties := make(map[string]json.RawMessage)
 	ctrl.logger.InfoC(ctx, "Adding properties for application=%s, profile=%s", application, profile)
-	if err := parseJSONBody(c, &rawProperties); err != nil {
+	if err := c.BodyParser(&rawProperties); err != nil {
 		return LogError(ctrl.logger, ctx, "failed to parse request body for application=%s profile=%s: %w", application, profile, ErrBadRequest)
 	}
 	newProperties, err := propertyValuesAsText(rawProperties)
@@ -287,7 +287,7 @@ func (ctrl *ConfigController) DeleteProperties(c *fiber.Ctx) error {
 	profile := GetFiberParam(c, "profile")
 	var properties []string
 	if len(c.Body()) > 0 {
-		if err := parseJSONBody(c, &properties); err != nil {
+		if err := c.BodyParser(&properties); err != nil {
 			return LogError(ctrl.logger, ctx, "failed to parse request body for application=%s profile=%s: %w", application, profile, ErrBadRequest)
 		}
 	}

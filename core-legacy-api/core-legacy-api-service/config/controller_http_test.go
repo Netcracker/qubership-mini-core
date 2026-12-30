@@ -66,7 +66,7 @@ func TestAddProperties_RequestContentType(t *testing.T) {
 	}{
 		{name: "application/json", contentType: "application/json", wantParsed: true},
 		{name: "application/json with charset", contentType: "application/json; charset=utf-8", wantParsed: true},
-		{name: "text/json", contentType: "text/json", wantParsed: false},
+		{name: "text/json", contentType: "text/json", wantParsed: true},
 		{name: "vendor +json type", contentType: "application/vnd.netcracker+json", wantParsed: true},
 		{name: "no Content-Type", wantParsed: false},
 		{name: "text/plain", contentType: "text/plain", wantParsed: false},
