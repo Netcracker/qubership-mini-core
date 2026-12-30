@@ -26,7 +26,6 @@ var (
 	probeTenant = &model.Tenant{
 		ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 		Name:       "probe",
-		DomainName: "api-spec-probe",
 		Namespace:  "junit-in-k8s",
 		Status:     model.StatusActive,
 	}

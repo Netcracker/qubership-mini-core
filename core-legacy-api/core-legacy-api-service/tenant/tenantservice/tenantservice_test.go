@@ -21,7 +21,6 @@ var (
 	probeTenant = &model.Tenant{
 		ExternalID: "1eb04a1e-80da-413a-af2d-628960becca7",
 		Name:       "probe",
-		DomainName: "api-spec-probe",
 		Namespace:  "junit-in-k8s",
 		Status:     model.StatusActive,
 	}
@@ -217,9 +216,9 @@ func TestByDNS(t *testing.T) {
 	}{
 		{name: "name", value: "default", expected: "default", found: true},
 		{name: "name ignoring case", value: "DEFAULT", expected: "default", found: true},
-		{name: "domainName", value: "api-spec-probe", expected: "probe", found: true},
-		{name: "domainName ignoring case", value: "API-SPEC-PROBE", expected: "probe", found: true},
+		{name: "probe name", value: "probe", expected: "probe", found: true},
 		{name: "namespace is not matched", value: "junit-in-k8s", found: false},
+		{name: "domain name is not matched", value: "api-spec-probe", found: false},
 		{name: "unknown name", value: "unknown", found: false},
 		{name: "empty value", value: "", found: false},
 	}
@@ -235,17 +234,6 @@ func TestByDNS(t *testing.T) {
 			assert.Equal(t, test.expected, tenant.Name)
 		})
 	}
-}
-
-func TestByDNSPrefersTheNameOverTheDomainName(t *testing.T) {
-	named := &model.Tenant{ExternalID: "a", Name: "shared"}
-	domained := &model.Tenant{ExternalID: "b", Name: "other", DomainName: "shared"}
-
-	store := newStore(named, domained)
-
-	tenant, found := store.ByDNS("shared")
-	require.True(t, found)
-	assert.Equal(t, "a", tenant.ExternalID, "a name match wins even when a later entry carries the value as a domainName")
 }
 
 func TestFirstEntryWinsForADuplicateKey(t *testing.T) {
