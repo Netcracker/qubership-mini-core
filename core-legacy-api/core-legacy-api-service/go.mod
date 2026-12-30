@@ -3,9 +3,9 @@ module github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api
 go 1.27.0
 
 require (
-	github.com/gofiber/fiber/v2 v2.52.16
+	github.com/gofiber/fiber/v3 v3.8.0
 	github.com/google/uuid v1.6.0
-	github.com/hashicorp/consul/api v1.35.1
+	github.com/hashicorp/consul/api/v2 v2.0.0
 	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.3
 	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2 v2.12.0
 	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.2
