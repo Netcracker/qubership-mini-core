@@ -62,10 +62,11 @@ and `h` as a heartbeat while the session is idle. Client messages SHALL be read 
 
 ### Requirement: STOMP session and subscriptions
 
-A session SHALL accept `CONNECT` and answer `CONNECTED`, accept `SUBSCRIBE` for `/channels/tenants`, stop sending events
-to a subscription after `UNSUBSCRIBE` for it, and answer `DISCONNECT` with `RECEIPT` echoing the `receipt` header, so the
-client's disconnect call returns. A frame that carries `receipt` SHALL be answered with a matching `RECEIPT`, and a frame
-the server cannot handle SHALL be answered with `ERROR`.
+A session SHALL accept `CONNECT` and answer `CONNECTED`, accept `SUBSCRIBE` for `/channels/tenants`, ignore a
+`SUBSCRIBE` for any other destination, stop sending events to a subscription after `UNSUBSCRIBE` for it, and answer
+`DISCONNECT` with `RECEIPT` echoing the `receipt` header, so the client's disconnect call returns. A frame that carries
+`receipt` SHALL be answered with a matching `RECEIPT`, and a frame the server cannot handle SHALL be answered with
+`ERROR`.
 
 #### Scenario: Connect
 
@@ -76,6 +77,11 @@ the server cannot handle SHALL be answered with `ERROR`.
 
 - **WHEN** the client sends `SUBSCRIBE` with destination `/channels/tenants` and an id
 - **THEN** every later event reaches it in a `MESSAGE` frame whose `subscription` header equals that id
+
+#### Scenario: Subscribe to another destination
+
+- **WHEN** the client sends `SUBSCRIBE` with a destination other than `/channels/tenants`
+- **THEN** that subscription receives no `SUBSCRIBED` snapshot and no tenant events
 
 #### Scenario: Disconnect
 
@@ -90,7 +96,8 @@ the server cannot handle SHALL be answered with `ERROR`.
 ### Requirement: Snapshot on subscribe
 
 A new subscription to `/channels/tenants` SHALL receive, before any event, a `SUBSCRIBED` message carrying every tenant
-of the current snapshot in the same representation the read API serves: five fields, always present, never null.
+of the current snapshot with the tenant metadata fields `externalId`, `name`, `namespace` and `status`, always present
+and never null.
 
 #### Scenario: Two tenants loaded
 
@@ -105,9 +112,9 @@ of the current snapshot in the same representation the read API serves: five fie
 ### Requirement: Change events
 
 On a reload that changes the tenants, the service SHALL send a `MODIFIED` event carrying the tenant for every tenant that
-appears for the first time and for every tenant whose name, domain name or namespace changed. `CREATED` SHALL NOT be
-sent, because the MaaS client ignores it. A reload that leaves the tenants unchanged SHALL send nothing, and a tenant
-that disappears from the file SHALL NOT produce an event.
+appears for the first time and for every tenant whose name or namespace changed. `CREATED` SHALL NOT be sent, because
+the MaaS client ignores it. A reload that leaves the tenants unchanged SHALL send nothing, and a tenant that disappears
+from the file SHALL NOT produce an event.
 
 #### Scenario: Tenant added
 
@@ -116,7 +123,7 @@ that disappears from the file SHALL NOT produce an event.
 
 #### Scenario: Tenant changed
 
-- **WHEN** a tenant's name, domain name or namespace changes in the file
+- **WHEN** a tenant's name or namespace changes in the file
 - **THEN** every subscriber receives one `MODIFIED` event carrying the tenant with its new values
 
 #### Scenario: Content unchanged

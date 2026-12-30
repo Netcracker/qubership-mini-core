@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantsfile"
 )
 
 // logger is the package's only logger.
@@ -21,24 +21,14 @@ type Watcher struct {
 	path string
 }
 
-// entry is the on-disk shape of one tenant. It carries only what the file may define: status is not read from the
-// file, so a stray "status" key there cannot make a tenant look suspended. The file's tenantId is served as the API's
-// externalId for compatibility with the existing tenant-manager response contract.
-type entry struct {
-	TenantID   string `json:"tenantId"`
-	Name       string `json:"name"`
-	DomainName string `json:"domainName"`
-	Namespace  string `json:"namespace"`
-}
-
 // New returns a watcher for the tenants file at path. It touches nothing until Load or Start is called, so it cannot
 // fail.
 func New(path string) *Watcher {
 	return &Watcher{path: path}
 }
 
-// Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
-// checked, filtered or reordered. The tenants are immutable once returned.
+// Load reads the tenants file and returns its tenant entries as tenants. Tenant entries are served as the file writes
+// them: they are not filtered or reordered. The tenants are immutable once returned.
 //
 // A file that is not there is no tenants, not an error: for a deployment that does not mount the tenants ConfigMap that is
 // a normal state. The list is empty rather than nil, so the API sends it as [], never as null. Every other error, a
@@ -52,18 +42,17 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 		return nil, err
 	}
 
-	var entries []entry
-	if err := json.Unmarshal(data, &entries); err != nil {
+	parsed, err := tenantsfile.Parse(data)
+	if err != nil {
 		return nil, err
 	}
 
-	tenants := make([]*model.Tenant, 0, len(entries))
-	for _, e := range entries {
+	tenants := make([]*model.Tenant, 0, len(parsed.Tenants))
+	for _, entry := range parsed.Tenants {
 		tenants = append(tenants, &model.Tenant{
-			ExternalID: e.TenantID,
-			Name:       e.Name,
-			DomainName: e.DomainName,
-			Namespace:  e.Namespace,
+			ExternalID: entry.TenantID,
+			Name:       entry.Name,
+			Namespace:  entry.Namespace,
 			Status:     model.StatusActive,
 		})
 	}
@@ -72,8 +61,7 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 
 // Start follows the file and calls receive with the whole tenant list on every change, until ctx is cancelled. It
 // returns once the directory is being watched; an error means watching could not be set up and no change will be seen.
-// An error that reports fs.ErrNotExist only says the directory is not there, which is the normal state of a deployment
-// that does not mount the tenants ConfigMap.
+// An error that reports fs.ErrNotExist means the directory is not there, so no change can be followed.
 //
 // It reads the file once before waiting for changes, so a write that lands between the caller's own Load and the
 // directory watch being ready is still seen; that first list may be identical to what the caller loaded.

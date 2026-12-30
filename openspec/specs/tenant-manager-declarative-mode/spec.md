@@ -32,7 +32,7 @@ through `configloader` as `declarative.tenant.enabled`.
 ### Requirement: The tenant API exists only in declarative mode
 
 With the flag off the process SHALL NOT register any tenant endpoint and SHALL NOT start the tenant watcher, so every
-tenant path answers `404`. With the flag on the process SHALL serve them exactly as `../tenant-manager-get-api` and
+tenant path answers `404`. With the flag on the process SHALL serve them exactly as `../tenant-manager-read-api` and
 `../tenant-manager-watch` specify.
 
 #### Scenario: Legacy mode serves nothing
@@ -56,7 +56,7 @@ tenant path answers `404`. With the flag on the process SHALL serve them exactly
 With the flag off the chart SHALL render no `tenant-manager` Service, no satellite `ExternalName` stub, no Core `Mesh`
 route resource and no Istio `HTTPRoute`, so that the legacy `tenant-manager` and `site-management` services keep the
 `tenant-manager` name and the `/api/v4/tenant-manager` routes. With the flag on the chart SHALL render them as
-`../tenant-manager-gateway-routes` and `../tenant-manager-composite-topology` specify.
+`../tenant-manager-gateway-routes` and `../tenant-manager-composite-deployment` specify.
 
 #### Scenario: Legacy mode renders no tenant object
 
