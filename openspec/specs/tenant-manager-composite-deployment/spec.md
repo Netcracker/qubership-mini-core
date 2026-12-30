@@ -40,25 +40,27 @@ named `tenant-manager` on port 8080, whose `externalName` is
 
 #### Scenario: Alias to the baseline origin
 
-- **WHEN** the chart is rendered with `BASELINE_ORIGIN=baseline-origin` and no `BASELINE_CONTROLLER`
+- **WHEN** the chart is rendered with `DECLARATIVE_TENANT_ENABLED=true`, `BASELINE_ORIGIN=baseline-origin` and no
+  `BASELINE_CONTROLLER`
 - **THEN** `Service/tenant-manager` SHALL be of type `ExternalName` with
   `externalName: tenant-manager.baseline-origin.svc.cluster.local`
 - **AND** it SHALL have no selector
 
 #### Scenario: Controller namespace takes precedence
 
-- **WHEN** the chart is rendered with both `BASELINE_ORIGIN` and `BASELINE_CONTROLLER` set
+- **WHEN** the chart is rendered with `DECLARATIVE_TENANT_ENABLED=true` and both `BASELINE_ORIGIN` and
+  `BASELINE_CONTROLLER` set
 - **THEN** `externalName` SHALL point at the `BASELINE_CONTROLLER` namespace
 
 #### Scenario: Created before the release
 
-- **WHEN** the chart is installed or upgraded with `BASELINE_ORIGIN` set
+- **WHEN** the chart is installed or upgraded with `DECLARATIVE_TENANT_ENABLED=true` and `BASELINE_ORIGIN` set
 - **THEN** the stub SHALL be a Helm hook with `helm.sh/hook: pre-install,pre-upgrade`,
   `helm.sh/hook-weight: "-193"` and `helm.sh/hook-delete-policy: before-hook-creation`
 
 #### Scenario: No local ClusterIP Service
 
-- **WHEN** the chart is rendered with `BASELINE_ORIGIN` set
+- **WHEN** the chart is rendered with `DECLARATIVE_TENANT_ENABLED=true` and `BASELINE_ORIGIN` set
 - **THEN** no ClusterIP Service named `tenant-manager` SHALL be rendered
 
 ### Requirement: No routes are published from a satellite
@@ -68,12 +70,14 @@ baseline.
 
 #### Scenario: Istio satellite renders no routes
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio` and `BASELINE_ORIGIN` set
+- **WHEN** the chart is rendered with `DECLARATIVE_TENANT_ENABLED=true`, `SERVICE_MESH_TYPE=Istio` and `BASELINE_ORIGIN`
+  set
 - **THEN** the output SHALL contain no `HTTPRoute`
 
 #### Scenario: Core satellite renders no routes
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core` and `BASELINE_ORIGIN` set
+- **WHEN** the chart is rendered with `DECLARATIVE_TENANT_ENABLED=true`, `SERVICE_MESH_TYPE=Core` and `BASELINE_ORIGIN`
+  set
 - **THEN** the output SHALL contain no `Mesh` resource
 
 #### Scenario: Satellite awareness comes from the environment
@@ -88,10 +92,10 @@ read API SHALL be answerable on the pod address in both modes.
 
 #### Scenario: Deployment in a satellite
 
-- **WHEN** the chart is rendered with `BASELINE_ORIGIN` set
+- **WHEN** the chart is rendered with `DECLARATIVE_TENANT_ENABLED=true` and `BASELINE_ORIGIN` set
 - **THEN** the Deployment, the ConfigMap mount and the `config-server` Service SHALL still render
 
 #### Scenario: Pod serves the read API
 
-- **WHEN** a client calls the pod address directly on a satellite
+- **WHEN** `DECLARATIVE_TENANT_ENABLED=true`, `BASELINE_ORIGIN` is set and a client calls the pod address directly
 - **THEN** the tenant endpoints SHALL answer from the mounted tenant list, empty if there is none

@@ -64,17 +64,17 @@ func TestTenantListCarriesServicesAndRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	var tenants []struct {
 		model.Tenant
-		Services []Service `json:"services"`
-		Routes   []string  `json:"routes"`
+		Services []routeservice.Entry `json:"services"`
+		Routes   []string             `json:"routes"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &tenants))
 	require.Len(t, tenants, 2)
-	assert.Equal(t, []Service{
+	assert.Equal(t, []routeservice.Entry{
 		{ID: "public-gateway-service", Name: "Public Gateway", URL: "https://pgw.example.com/"},
 		{ID: "domain-resolver-frontend", Name: "domain-resolver-frontend", URL: "https://drf.example.com/"},
 	}, tenants[0].Services)
 	assert.Equal(t, []string{"pgw.example.com", "drf.example.com", "common.example.com"}, tenants[0].Routes)
-	assert.Equal(t, []Service{
+	assert.Equal(t, []routeservice.Entry{
 		{ID: "public-gateway-service", Name: "Probe Gateway", URL: "https://probe-pgw.example.com/"},
 		{ID: "domain-resolver-frontend", Name: "domain-resolver-frontend", URL: "https://drf.example.com/"},
 		{ID: "ui", Name: "ui", URL: "https://probe-ui.example.com/ui/"},

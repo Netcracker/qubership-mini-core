@@ -11,6 +11,7 @@ import (
 )
 
 const sampleRoutes = `{
+	"tenants": [],
 	"routes": [
 		{"id": "public-gateway-service", "name": "Public Gateway", "host": "pgw.example.com"},
 		{"id": "domain-resolver-frontend", "host": "drf.example.com"},
@@ -125,8 +126,15 @@ func TestLoadMalformedFileFails(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestLoadRejectsObjectWithoutTenantsKey(t *testing.T) {
+	_, err := load(writeFile(t, "tenants.json", `{"routes": []}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "tenants key is required")
+}
+
 func TestLoadDropsRoutesThatCannotBeServed(t *testing.T) {
-	routes, err := load(writeFile(t, "tenants.json", `{"routes": [
+	routes, err := load(writeFile(t, "tenants.json", `{"tenants": [], "routes": [
 		{"id": "kept", "host": "kept.example.com"},
 		{"id": "no-host"},
 		{"host": "no-id.example.com"}

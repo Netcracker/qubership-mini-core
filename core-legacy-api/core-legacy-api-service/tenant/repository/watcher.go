@@ -1,11 +1,8 @@
 package repository
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +10,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/model"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantsfile"
 )
 
 // logger is the package's only logger.
@@ -23,43 +21,14 @@ type Watcher struct {
 	path string
 }
 
-// entry is the on-disk shape of one tenant. It carries only what the file may define: status is not read from the file,
-// so a stray "status" key there cannot make a tenant look suspended. The file's tenantId is served as the API's
-// externalId for compatibility with the existing tenant-manager response contract.
-type entry struct {
-	TenantID  string `json:"tenantId"`
-	Name      string `json:"name"`
-	Namespace string `json:"namespace"`
-}
-
-// UnmarshalJSON rejects the removed domainName field explicitly, so an old tenants file fails loudly instead of being
-// served without it.
-func (e *entry) UnmarshalJSON(data []byte) error {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	if _, ok := raw["domainName"]; ok {
-		return fmt.Errorf("domainName is deprecated and no longer supported")
-	}
-	type plain entry
-	return json.Unmarshal(data, (*plain)(e))
-}
-
-// document is the current tenants file shape: the tenants (each optionally with its own routes) and the common routes in
-// one JSON object. The routes are read by the routes repository; the tenant watcher only needs the "tenants" field.
-type document struct {
-	Tenants *[]entry `json:"tenants"`
-}
-
 // New returns a watcher for the tenants file at path. It touches nothing until Load or Start is called, so it cannot
 // fail.
 func New(path string) *Watcher {
 	return &Watcher{path: path}
 }
 
-// Load reads the tenants file and returns its entries as tenants. Entries are served as the file writes them: nothing is
-// checked, filtered or reordered. The tenants are immutable once returned.
+// Load reads the tenants file and returns its tenant entries as tenants. Tenant entries are served as the file writes
+// them: they are not filtered or reordered. The tenants are immutable once returned.
 //
 // A file that is not there is no tenants, not an error: for a deployment that does not mount the tenants ConfigMap that is
 // a normal state. The list is empty rather than nil, so the API sends it as [], never as null. Every other error, a
@@ -73,42 +42,21 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 		return nil, err
 	}
 
-	entries, err := parse(data)
+	parsed, err := tenantsfile.Parse(data)
 	if err != nil {
 		return nil, err
 	}
 
-	tenants := make([]*model.Tenant, 0, len(entries))
-	for _, e := range entries {
+	tenants := make([]*model.Tenant, 0, len(parsed.Tenants))
+	for _, entry := range parsed.Tenants {
 		tenants = append(tenants, &model.Tenant{
-			ExternalID: e.TenantID,
-			Name:       e.Name,
-			Namespace:  e.Namespace,
+			ExternalID: entry.TenantID,
+			Name:       entry.Name,
+			Namespace:  entry.Namespace,
 			Status:     model.StatusActive,
 		})
 	}
 	return tenants, nil
-}
-
-// parse accepts both file shapes: the current object with a "tenants" array beside "routes", and the older bare tenants
-// array. The old shape remains readable so an existing ConfigMap keeps working while it is migrated.
-func parse(data []byte) ([]entry, error) {
-	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
-		var entries []entry
-		if err := json.Unmarshal(data, &entries); err != nil {
-			return nil, err
-		}
-		return entries, nil
-	}
-
-	var file document
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, err
-	}
-	if file.Tenants == nil {
-		return nil, fmt.Errorf("tenants key is required")
-	}
-	return *file.Tenants, nil
 }
 
 // Start follows the file and calls receive with the whole tenant list on every change, until ctx is cancelled. It

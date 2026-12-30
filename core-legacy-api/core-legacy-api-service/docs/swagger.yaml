@@ -8,6 +8,15 @@ definitions:
           type: string
         type: array
     type: object
+  github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_routes_service.Entry:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      url:
+        type: string
+    type: object
   model.Environment:
     properties:
       label:
@@ -36,15 +45,6 @@ definitions:
           type: string
         type: object
     type: object
-  tenant_controller.Service:
-    properties:
-      id:
-        type: string
-      name:
-        type: string
-      url:
-        type: string
-    type: object
   tenant_controller.TenantView:
     properties:
       externalId:
@@ -59,7 +59,7 @@ definitions:
         type: array
       services:
         items:
-          $ref: '#/definitions/tenant_controller.Service'
+          $ref: '#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_routes_service.Entry'
         type: array
       status:
         type: string
@@ -680,8 +680,8 @@ paths:
   /api/v4/tenant-manager/registration/tenants:
     get:
       description: |-
-        Returns the externalId of the tenant whose name equals the dns parameter, ignoring case. Answers 404 with an
-        empty body when nothing matches or the tenant has no externalId.
+        Returns the externalId of the tenant whose name equals the dns parameter, ignoring case. Answers 404 with
+        an empty body when nothing matches or the tenant has no externalId.
       parameters:
       - description: Tenant name
         in: query

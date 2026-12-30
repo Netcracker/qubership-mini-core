@@ -211,39 +211,59 @@ Three behaviours a consumer should know:
 
 ## The tenants file
 
-The file is an object with a `tenants` array and an optional top-level `routes` array for common routes. Each tenant
-entry may carry its own `routes` array for routes tied directly to that tenant. A tenant entry may carry the three
-metadata fields of the file format (`tenantId`, `name` and `namespace`); the API serves `tenantId` as `externalId`.
-Unknown keys are ignored except the removed `domainName` key, which is rejected as deprecated, and a `status` key has
-no effect. The routes are described under
+The file is the canonical JSON object with a `tenants` array and an optional top-level `routes` array for common routes.
+Each tenant entry may carry its own `routes` array for routes tied directly to that tenant. A tenant entry may carry the
+three metadata fields of the file format (`tenantId`, `name` and `namespace`); the API serves `tenantId` as `externalId`.
+The object must carry the `tenants` key; the older bare tenants array remains accepted for migration, with nested tenant
+routes only and no common routes. Unknown keys are ignored except the removed `domainName` key, which is rejected as
+deprecated, and a `status` key has no effect. The routes are described under
 [Route data](#route-data).
 
 The file is optional. When it is absent at startup, the service starts with an empty tenant list and the readiness
 probe stays green. When the file exists but cannot be read or parsed at startup, the service fails to start rather than
 serve a tenant list the file contradicts. After startup, a file that cannot be parsed never replaces the last
-successfully loaded snapshot, and a file that disappears is served as an empty list.
+successfully loaded snapshot used by registration lookups and `/watch`; an error is logged. List and single-tenant
+reads parse the routes from the same file on every request and answer `500` while it cannot be parsed. A file that
+disappears is served as an empty list.
 
 ## Reloading
 
 The service watches the directory the tenants file lives in and re-reads it on every change, so editing the ConfigMap is
-enough; no restart and no pod roll. A tenants file that disappears is served as an empty list. A file that cannot be
-parsed never replaces what is already served. The routes are read from the same file on each request and need no
-separate watcher.
+enough; no restart and no pod roll. A tenants file that disappears is served as an empty list. A tenants file that
+cannot be parsed never replaces the snapshot used by registration lookups and `/watch`; an error is logged, while list
+and single-tenant reads answer `500` because they parse routes from the file on every request. The routes are read from
+the same file on each request and need no separate watcher.
 
 ## Deployment
 
-The chart mounts a ConfigMap named `tenants` read-only at `/etc/tenants`. The ConfigMap is not part of
-this chart: the deployment that owns the tenant list creates it, with the tenants, their nested routes and the common
-routes under the single key `tenants.json`, and any other keys it needs. The volume is `optional: true`, so a deployment
-that creates no ConfigMap still starts, with an empty tenant list.
+The chart mounts two optional ConfigMaps read-only:
 
-In declarative tenant mode the chart also mounts the `tenant-manager-configs` ConfigMap at
-`/etc/tenant-manager-configs`. The route reads use `common-external-routes.json` from it. The chart does not render
-this ConfigMap; the deployment that owns tenant configuration creates it, and the volume is optional like the tenants
-volume.
+| ConfigMap | Mount path | Key | Read by |
+| --- | --- | --- | --- |
+| `tenants` | `/etc/tenants` | `tenants.json` | the tenant snapshot and the route reader |
+| `tenant-manager-configs` | `/etc/tenant-manager-configs` | `common-external-routes.json` | the route reader |
 
-The service reads the file named by the `declarative.tenant.file` property, `/etc/tenants/tenants.json` in
-`application.yaml`, which is where the chart mounts it. The chart sets no value for it.
+The chart renders neither ConfigMap. The service reads the tenants file named by `declarative.tenant.file`
+(`/etc/tenants/tenants.json` in `application.yaml`) and the common hosts named by `tenant.common.file`
+(`/etc/tenant-manager-configs/common-external-routes.json`); the old `site.common.file` key remains accepted when
+`tenant.common.file` is unset.
+
+### Configuration files and ownership
+
+Both ConfigMaps are supplied by the deployment; the chart only mounts them. A deployment may let an external
+tenant-provisioning component create, update and repair them, or manage them manually. The service never writes them
+and does not check who produced them.
+
+The deployment owns the content and format of `tenants.json` and `tenant-manager-configs`. This service is the reader:
+it accepts the canonical `{"tenants": [...], "routes": [...]}` object documented here, also accepts the older bare
+tenants array for migration compatibility, and ignores unknown keys except the rejected `domainName` key. From
+`tenant-manager-configs` it reads only `common-external-routes.json`.
+
+Declarative tenant mode does not require an external provisioning component at runtime. The ConfigMaps can be created
+and updated manually (for example by GitOps or by an integration-test fixture), and the service does not keep them in
+sync. Both volumes are optional; without them the API starts and serves an empty tenant list with empty `services` and
+`routes` lists, which is a valid response. Without a provisioning component, the deployment process must update the
+ConfigMaps when tenants or routes change.
 
 ### Declarative tenant mode
 
@@ -305,9 +325,9 @@ When `BASELINE_ORIGIN` is set - a satellite - the chart renders no route resourc
 neither mesh type publishes routes here. The Deployment still runs, since the same pods serve the Config Server API, so in
 declarative tenant mode the tenant handlers answer on the pod address but not by the `tenant-manager` name.
 
-The tenants file stays deployment-owned and optional in both modes. In the target architecture the tenant-manager
-operator writes the `tenants` and `tenant-manager-configs` ConfigMaps only in the baseline namespace; satellites do not
-receive copies and use only the `tenant-manager` ExternalName service to reach the baseline API.
+The `tenants` and `tenant-manager-configs` ConfigMaps belong to the baseline deployment and are supplied there, as
+described under [Configuration files and ownership](#configuration-files-and-ownership). Satellites do not receive
+copies and use only the `tenant-manager` ExternalName service to reach the baseline API.
 
 In declarative tenant mode the `tenant-manager` Service takes the name the old release used, so the old tenant-manager
 release must be removed before the flag is turned on.

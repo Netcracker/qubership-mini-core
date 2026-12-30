@@ -46,13 +46,6 @@ func TestForWithoutTenantIsGeneralOnly(t *testing.T) {
 	assert.Equal(t, "pgw.example.com", visible[0].Host)
 }
 
-func TestOwnLeavesOutGeneralRoutes(t *testing.T) {
-	routes := sampleRoutes()
-
-	assert.Equal(t, []string{"public-gateway-service", "ui"}, ids(routes.Own(probeTenant)))
-	assert.Equal(t, []string{}, ids(routes.Own("")), "a request without a tenant owns nothing")
-}
-
 func TestHosts(t *testing.T) {
 	routes := sampleRoutes()
 
@@ -64,7 +57,6 @@ func TestHosts(t *testing.T) {
 	assert.Equal(t, []string{"pgw.example.com", "drf.example.com"}, routes.TrustedHosts(""))
 
 	routes.Common = []string{"ui.example.com", "pgw.example.com"}
-	assert.Equal(t, []string{"pgw.example.com", "drf.example.com", "ui.example.com"}, routes.CloudCommon())
 	assert.Equal(t, []string{"probe-pgw.example.com", "probe-ui.example.com", "pgw.example.com", "drf.example.com", "ui.example.com"},
 		routes.TrustedHostsWithCommon(probeTenant))
 }

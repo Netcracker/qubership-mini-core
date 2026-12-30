@@ -22,20 +22,21 @@ replaces the served tenant snapshot and route reads answer `500`.
 ### Requirement: Tenant snapshot from an optional mounted file
 
 On start the service SHALL load the tenant snapshot from the JSON file at the configured path, `/etc/tenants/tenants.json`
-by default. The file is optional: when it is absent, the service SHALL start with an empty snapshot and log a warning.
-When the file exists but cannot be read or parsed, startup SHALL fail rather than serve a tenant list the file
-contradicts. After startup, a file that cannot be parsed SHALL NOT replace the last successfully loaded snapshot; a
-warning is logged while the previous snapshot keeps being served.
+by default. The file is optional: when it is absent, the service SHALL start with an empty snapshot and log the empty
+reload at info level. When the file exists but cannot be read or parsed, startup SHALL fail rather than serve a tenant
+list the file contradicts. After startup, a file that cannot be parsed SHALL NOT replace the last successfully loaded
+snapshot; an error is logged. Registration lookups and `/watch` keep serving that snapshot, while list and single-tenant
+reads load routes from the file on every request and answer `500`.
 
 #### Scenario: Tenants file present
 
-- **WHEN** the service starts and the file holds a JSON array of tenants
+- **WHEN** the service starts and the file holds valid tenant JSON, either the canonical object or the legacy bare array
 - **THEN** those tenants are served by the tenant endpoints
 
 #### Scenario: Tenants file absent
 
 - **WHEN** the service starts and the file does not exist
-- **THEN** the service starts normally with an empty snapshot and logs a warning
+- **THEN** the service starts normally with an empty snapshot and logs the empty reload at info level
 
 #### Scenario: Tenants file malformed at start
 
@@ -45,14 +46,14 @@ warning is logged while the previous snapshot keeps being served.
 #### Scenario: Tenants file malformed on reload
 
 - **WHEN** the file is replaced with content that cannot be parsed
-- **THEN** the last successfully loaded snapshot is kept and a warning is logged
+- **THEN** the last successfully loaded snapshot is kept, an error is logged, and list/detail reads answer `500`
 
 ### Requirement: Entries are served as written
 
-Every entry of the tenants file SHALL be served, in file order, with no validation, filtering or reordering: an entry
-without a `name`, without a `tenantId`, or repeating a value of another entry SHALL still be served. The entry's
-`tenantId` SHALL be served as the response field `externalId`, preserving the existing tenant-manager contract. A
-lookup SHALL answer with the first entry that carries the requested value.
+Every accepted tenant entry of the tenants file SHALL be served, in file order, with no validation, filtering or
+reordering: an entry without a `name`, without a `tenantId`, or repeating a value of another entry SHALL still be
+served. The entry's `tenantId` SHALL be served as the response field `externalId`, preserving the existing
+tenant-manager contract. A lookup SHALL answer with the first entry that carries the requested value.
 
 #### Scenario: Entry without name
 
@@ -205,7 +206,7 @@ SHALL NOT appear in the response.
 ### Requirement: Resolve a tenant name by externalId
 
 The service SHALL answer `GET /api/v4/tenant-manager/registration/tenants/{id}/name` with the `name` of the tenant whose
-`externalId` equals `id`, compared as a UUID so that letter case does not matter. A `200` SHALL carry
+`externalId` equals `id`, compared as a string ignoring case. A `200` SHALL carry
 `Content-Type: application/json;charset=UTF-8` and the `name` itself as the body: no quotes, no newline, no JSON encoding.
 No other tenant field SHALL be served by this path.
 
@@ -227,8 +228,8 @@ No other tenant field SHALL be served by this path.
 ### Requirement: Answers for a name that cannot be resolved
 
 The service SHALL answer `404` with `Content-Type: application/json;charset=UTF-8` and the body
-`There is no tenant with such id` when no tenant has the requested `externalId`, when `id` is not a UUID, and when the
-snapshot is empty. The endpoint SHALL exist without a tenants file.
+`There is no tenant with such id` when no tenant has the requested `externalId`, including when `id` is not a UUID, and
+when the snapshot is empty. The endpoint SHALL exist without a tenants file.
 
 #### Scenario: Unknown identifier
 
@@ -239,6 +240,12 @@ snapshot is empty. The endpoint SHALL exist without a tenants file.
 
 - **WHEN** `id` is not a UUID
 - **THEN** the answer is `404` with the body `There is no tenant with such id`
+
+#### Scenario: UUID without hyphens
+
+- **WHEN** `id` is the same UUID as a loaded tenant's `externalId` but written without hyphens
+- **THEN** the answer is `404` with the body `There is no tenant with such id`, because matching is literal ignoring
+  case
 
 #### Scenario: Tenant without externalId
 
@@ -307,6 +314,11 @@ SHALL remain accepted when the new key is absent.
 MAY carry its own `routes` array for routes belonging directly to that tenant; those routes need no tenant id. Each
 route SHALL carry `id` and `host`; `name` SHALL default to `id`. A route without `id` or `host` SHALL be skipped with a
 warning. The top-level `tenant` field SHALL remain accepted for compatibility with older flat files.
+
+#### Scenario: Object without tenants key
+
+- **WHEN** the tenants file is a JSON object without a `tenants` key
+- **THEN** it is malformed and the tenant reads answer `500`
 
 #### Scenario: Route without a name
 

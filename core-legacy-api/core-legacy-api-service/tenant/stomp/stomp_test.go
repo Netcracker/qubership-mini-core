@@ -133,7 +133,11 @@ func connectPayload() []byte {
 }
 
 func subscribePayload(id string) []byte {
-	return []byte(`["SUBSCRIBE\nid:` + id + `\ndestination:/channels/tenants\n\n\u0000"]`)
+	return subscribePayloadTo(id, tenantChannel)
+}
+
+func subscribePayloadTo(id, destination string) []byte {
+	return []byte(`["SUBSCRIBE\nid:` + id + `\ndestination:` + destination + `\n\n\u0000"]`)
 }
 
 func disconnectPayload(receipt string) []byte {
@@ -273,6 +277,24 @@ func TestStreamSendsSnapshotAndModifications(t *testing.T) {
 	command, headers, _ = splitFrame(t, readFrame(t, conn))
 	assert.Equal(t, "RECEIPT", command)
 	assert.Equal(t, "r-1", headers["receipt-id"])
+}
+
+// The stream serves one destination; a subscription to another destination gets neither a snapshot nor tenant events.
+func TestStreamIgnoresSubscriptionsToOtherDestinations(t *testing.T) {
+	app, tenants, _ := newStreamApp(t, twoTenants)
+	conn := dial(t, listen(t, app))
+
+	assert.Equal(t, "o", readMessage(t, conn))
+	writeFrame(t, conn, connectPayload())
+	command, _, _ := splitFrame(t, readFrame(t, conn))
+	assert.Equal(t, "CONNECTED", command)
+
+	writeFrame(t, conn, subscribePayloadTo("s-1", "/channels/other"))
+	tenants.push(threeTenants)
+
+	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
+	_, payload, err := conn.ReadMessage()
+	assert.Error(t, err, "a subscription to another destination must not receive tenant events, got %q", payload)
 }
 
 // A client that subscribes after a change is sent the list the store holds now, not the one the stream started with.

@@ -119,7 +119,7 @@ func TestLoadRejectsBrokenJSON(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestLoadRejectsNonArray(t *testing.T) {
+func TestLoadRejectsObjectWithoutTenants(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenants.json")
 	writeFile(t, path, `{"name": "default"}`)
 

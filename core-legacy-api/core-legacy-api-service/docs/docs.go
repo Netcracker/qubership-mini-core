@@ -107,7 +107,7 @@ const docTemplate = `{
         },
         "/api/v4/tenant-manager/registration/tenants": {
             "get": {
-                "description": "Returns the externalId of the tenant whose name equals the dns parameter, ignoring case. Answers 404 with an empty body when nothing matches or the tenant has no externalId.",
+                "description": "Returns the externalId of the tenant whose name equals the dns parameter, ignoring case. Answers 404 with\nan empty body when nothing matches or the tenant has no externalId.",
                 "produces": [
                     "text/plain"
                 ],
@@ -1021,6 +1021,20 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_routes_service.Entry": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "model.Environment": {
             "type": "object",
             "properties": {
@@ -1064,20 +1078,6 @@ const docTemplate = `{
                 }
             }
         },
-        "tenant_controller.Service": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
         "tenant_controller.TenantView": {
             "type": "object",
             "properties": {
@@ -1099,7 +1099,7 @@ const docTemplate = `{
                 "services": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tenant_controller.Service"
+                        "$ref": "#/definitions/github_com_netcracker_qubership-mini-core_core-legacy-api_core-legacy-api-service_tenant_routes_service.Entry"
                     }
                 },
                 "status": {

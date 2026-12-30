@@ -62,10 +62,11 @@ and `h` as a heartbeat while the session is idle. Client messages SHALL be read 
 
 ### Requirement: STOMP session and subscriptions
 
-A session SHALL accept `CONNECT` and answer `CONNECTED`, accept `SUBSCRIBE` for `/channels/tenants`, stop sending events
-to a subscription after `UNSUBSCRIBE` for it, and answer `DISCONNECT` with `RECEIPT` echoing the `receipt` header, so the
-client's disconnect call returns. A frame that carries `receipt` SHALL be answered with a matching `RECEIPT`, and a frame
-the server cannot handle SHALL be answered with `ERROR`.
+A session SHALL accept `CONNECT` and answer `CONNECTED`, accept `SUBSCRIBE` for `/channels/tenants`, ignore a
+`SUBSCRIBE` for any other destination, stop sending events to a subscription after `UNSUBSCRIBE` for it, and answer
+`DISCONNECT` with `RECEIPT` echoing the `receipt` header, so the client's disconnect call returns. A frame that carries
+`receipt` SHALL be answered with a matching `RECEIPT`, and a frame the server cannot handle SHALL be answered with
+`ERROR`.
 
 #### Scenario: Connect
 
@@ -76,6 +77,11 @@ the server cannot handle SHALL be answered with `ERROR`.
 
 - **WHEN** the client sends `SUBSCRIBE` with destination `/channels/tenants` and an id
 - **THEN** every later event reaches it in a `MESSAGE` frame whose `subscription` header equals that id
+
+#### Scenario: Subscribe to another destination
+
+- **WHEN** the client sends `SUBSCRIBE` with a destination other than `/channels/tenants`
+- **THEN** that subscription receives no `SUBSCRIBED` snapshot and no tenant events
 
 #### Scenario: Disconnect
 

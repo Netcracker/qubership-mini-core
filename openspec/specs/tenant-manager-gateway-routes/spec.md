@@ -15,13 +15,13 @@ The chart SHALL select the routing mechanism through the `SERVICE_MESH_TYPE` val
 
 #### Scenario: Default is Core
 
-- **WHEN** the chart is rendered without `SERVICE_MESH_TYPE`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and without `SERVICE_MESH_TYPE`
 - **THEN** the Deployment SHALL carry `SERVICE_MESH_TYPE=Core`, the Core route set SHALL be rendered and no `HTTPRoute`
   SHALL be rendered
 
 #### Scenario: Istio selected
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and `SERVICE_MESH_TYPE=Istio`
 - **THEN** the Deployment SHALL carry `SERVICE_MESH_TYPE=Istio` and the Istio route set SHALL be rendered
 
 #### Scenario: Invalid value rejected
@@ -43,7 +43,8 @@ baseline deployment the chart SHALL create a `tenant-manager` Service on port 80
 
 #### Scenario: Direct consumer resolves the name
 
-- **WHEN** a client calls `http://tenant-manager:8080/api/v4/tenant-manager/manage/tenants`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and a client calls
+  `http://tenant-manager:8080/api/v4/tenant-manager/manage/tenants`
 - **THEN** the request SHALL reach the `core-legacy-api` pods
 
 ### Requirement: Core mesh routes
@@ -84,7 +85,7 @@ SHALL reconcile them into Control Plane. The process SHALL register no route: `/
 
 #### Scenario: No route custom resources rendered for Istio
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and `SERVICE_MESH_TYPE=Istio`
 - **THEN** the output SHALL contain no `Mesh` resource
 
 ### Requirement: The tenant-manager Service name is fixed
@@ -96,7 +97,9 @@ It SHALL NOT follow `DEPLOYMENT_RESOURCE_NAME`, which the deployment pipeline se
 
 #### Scenario: Alias survives a versioned release
 
-- **WHEN** the chart is rendered with `DEPLOYMENT_RESOURCE_NAME=core-legacy-api-v1`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and
+  `DEPLOYMENT_RESOURCE_NAME=core-legacy-api-v1`, once with `SERVICE_MESH_TYPE=Core` and once with
+  `SERVICE_MESH_TYPE=Istio`
 - **THEN** the Service SHALL still be named `tenant-manager`
 - **AND** every Core endpoint SHALL still be `http://tenant-manager:8080`
 - **AND** every Istio backend SHALL still be `name: tenant-manager`
@@ -108,7 +111,8 @@ field that Control Plane ties routes to during blue-green deployment.
 
 #### Scenario: Version passed through
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Core` and `DEPLOYMENT_VERSION=v1`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true`, `SERVICE_MESH_TYPE=Core` and
+  `DEPLOYMENT_VERSION=v1`
 - **THEN** each `Mesh` resource SHALL carry `routeConfiguration.version: v1`
 
 ### Requirement: Istio gateway routes
@@ -119,28 +123,29 @@ three `gateway.networking.k8s.io/v1` `HTTPRoute` resources covering the same thr
 
 #### Scenario: Internal route
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and `SERVICE_MESH_TYPE=Istio`
 - **THEN** the internal `HTTPRoute` SHALL have the parentRef
   `{group: "", kind: Service, name: internal-gateway-service}`
 - **AND** its rule SHALL match `PathPrefix /api/v4/tenant-manager`
 
 #### Scenario: Private route
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and `SERVICE_MESH_TYPE=Istio`
 - **THEN** the private `HTTPRoute` SHALL have the parentRefs `Gateway/private-gateway` and
   `Service/internal-gateway-service`
 - **AND** its rule SHALL match `PathPrefix /api/v4/tenant-manager/manage`
 
 #### Scenario: Public route
 
-- **WHEN** the chart is rendered with `SERVICE_MESH_TYPE=Istio`
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and `SERVICE_MESH_TYPE=Istio`
 - **THEN** the public `HTTPRoute` SHALL have the parentRefs `Gateway/public-gateway`, `Gateway/private-gateway` and
   `Service/internal-gateway-service`
 - **AND** its rule SHALL match `PathPrefix /api/v4/tenant-manager/registration`
 
 #### Scenario: Every route uses the tenant-manager Service
 
-- **WHEN** any rendered route is inspected
+- **WHEN** the chart is rendered on a baseline with `DECLARATIVE_TENANT_ENABLED=true` and `SERVICE_MESH_TYPE=Istio`,
+  and any rendered route is inspected
 - **THEN** its backend SHALL be `{group: "", kind: Service, name: tenant-manager, port: 8080}`
 
 ### Requirement: Route covers the watch endpoint

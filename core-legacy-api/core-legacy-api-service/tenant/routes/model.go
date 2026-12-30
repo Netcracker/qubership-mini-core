@@ -15,8 +15,8 @@ type Route struct {
 	Host string `json:"host"`
 	Path string `json:"path"`
 	// Tenant is the owning tenant's id (the tenants file tenantId, served as externalId in the API), empty for a
-	// general/common route. Routes nested under a tenant in the tenants file are assigned this owner by the repository;
-	// their JSON does not need a tenant field.
+	// general/common route. Routes nested under a tenant in the tenants file are assigned this owner when the file is
+	// parsed; their JSON does not need a tenant field.
 	Tenant string `json:"tenant"`
 }
 
@@ -60,17 +60,6 @@ func (r Routes) For(tenant string) []Route {
 	return visible
 }
 
-// Own returns the routes that belong to the tenant itself, in file order. It is For without the general routes.
-func (r Routes) Own(tenant string) []Route {
-	own := []Route{}
-	for _, route := range r.Routes {
-		if route.ownedBy(tenant) {
-			own = append(own, route)
-		}
-	}
-	return own
-}
-
 // TenantHosts are the hosts of the routes that belong to the tenant itself.
 func (r Routes) TenantHosts(tenant string) []string {
 	hosts := []string{}
@@ -106,15 +95,6 @@ func (r Routes) TrustedHosts(tenant string) []string {
 // responses use this set; TrustedHosts remains for callers that only want the route file's hosts.
 func (r Routes) TrustedHostsWithCommon(tenant string) []string {
 	hosts := r.TrustedHosts(tenant)
-	for _, host := range r.Common {
-		hosts = appendUnique(hosts, host)
-	}
-	return hosts
-}
-
-// CloudCommon are the general hosts followed by the common hosts, without duplicates.
-func (r Routes) CloudCommon() []string {
-	hosts := r.GeneralHosts()
 	for _, host := range r.Common {
 		hosts = appendUnique(hosts, host)
 	}

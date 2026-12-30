@@ -298,6 +298,11 @@ func TestGetTenantNameNotFound(t *testing.T) {
 			target:  "/api/v4/tenant-manager/registration/tenants/foobar/name",
 		},
 		{
+			name:    "uuid without hyphens does not match",
+			tenants: tenantsOf(t, twoTenantsJSON),
+			target:  "/api/v4/tenant-manager/registration/tenants/38dd47ab487f4521b74f795fc41d5de0/name",
+		},
+		{
 			name:    "tenant without externalId",
 			tenants: tenantsOf(t, `[{"name": "default"}]`),
 			target:  "/api/v4/tenant-manager/registration/tenants/" + defaultTenantID + "/name",

@@ -22,20 +22,12 @@ type TenantStore interface {
 	ByDNS(value string) (*model.Tenant, bool)
 }
 
-// Service is one entry of a tenant's services list. ID identifies the service: the Control Panel matches it against the
-// service name (for example "service-portal") to find the URL of a portal.
-type Service struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
 // TenantView is the tenant-manager response shape. It adds the route data that site-management used to provide:
 // the tenant's services and trusted hosts.
 type TenantView struct {
 	model.Tenant
-	Services []Service `json:"services"`
-	Routes   []string  `json:"routes"`
+	Services []routeservice.Entry `json:"services"`
+	Routes   []string             `json:"routes"`
 }
 
 // tenantNameNotFound is the body tenant-manager answers when its id matches no tenant.
@@ -186,17 +178,9 @@ func (ctrl *Controller) view(tenant *model.Tenant, protocol string, includeRoute
 	}
 	return TenantView{
 		Tenant:   *tenant,
-		Services: toServices(data.Services),
+		Services: data.Services,
 		Routes:   data.Routes,
 	}, nil
-}
-
-func toServices(entries []routeservice.Entry) []Service {
-	services := make([]Service, 0, len(entries))
-	for _, entry := range entries {
-		services = append(services, Service{ID: entry.ID, Name: entry.Name, URL: entry.URL})
-	}
-	return services
 }
 
 func requestProtocol(c *fiber.Ctx) string {

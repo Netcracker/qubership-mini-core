@@ -224,6 +224,10 @@ func (s *Server) serve(ctx context.Context, ws *websocket.Conn) {
 	for request := range session.requests {
 		switch request.Op {
 		case client.SubscribeOp:
+			if request.Sub.Destination() != tenantChannel {
+				logger.Debugf("Ignoring subscription to unsupported destination: %s", request.Sub.Destination())
+				continue
+			}
 			session.subscribe(request.Sub)
 			if !session.enqueue(outbound{sub: request.Sub, event: subscribedEvent(s.tenants.List())}) {
 				return
