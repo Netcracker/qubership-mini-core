@@ -17,19 +17,31 @@ import (
 const defaultTenantID = "38dd47ab-487f-4521-b74f-795fc41d5de0"
 
 const twoTenantsJSON = `[
-	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
+	{"tenantId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+	{"tenantId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
 	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
 ]`
 
-// tenantsOf is the fixture loader: the file shape, with the status the source adds.
+// tenantsOf is the fixture loader: the file shape, mapped like the watcher does, with the status the source adds.
 func tenantsOf(t *testing.T, content string) []*model.Tenant {
 	t.Helper()
 
-	var tenants []*model.Tenant
-	require.NoError(t, json.Unmarshal([]byte(content), &tenants))
-	for _, tenant := range tenants {
-		tenant.Status = model.StatusActive
+	var entries []struct {
+		TenantID   string `json:"tenantId"`
+		Name       string `json:"name"`
+		DomainName string `json:"domainName"`
+		Namespace  string `json:"namespace"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(content), &entries))
+	tenants := make([]*model.Tenant, 0, len(entries))
+	for _, entry := range entries {
+		tenants = append(tenants, &model.Tenant{
+			ExternalID: entry.TenantID,
+			Name:       entry.Name,
+			DomainName: entry.DomainName,
+			Namespace:  entry.Namespace,
+			Status:     model.StatusActive,
+		})
 	}
 	return tenants
 }

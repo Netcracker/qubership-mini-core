@@ -131,19 +131,19 @@ that disappears from the file SHALL NOT produce an event.
 
 ### Requirement: Tenant identity in change events
 
-A tenant SHALL be identified in the change stream by its `externalId`, compared ignoring case. An entry without an
-`externalId` SHALL NOT produce an event: the file is expected to set it, and two such entries could not be told apart.
-The entry SHALL still be listed by the read API.
+A tenant SHALL be identified in the change stream by its served `externalId` (the entry's `tenantId`), compared
+ignoring case. An entry without a `tenantId` SHALL NOT produce an event: the file is expected to set it, and two such
+entries could not be told apart. The entry SHALL still be listed by the read API.
 
-#### Scenario: Same externalId, other letter case
+#### Scenario: Same tenantId, other letter case
 
-- **WHEN** an entry reappears with its `externalId` in another letter case and no other change
+- **WHEN** an entry reappears with its `tenantId` in another letter case and no other change
 - **THEN** no event is sent
 
-#### Scenario: Entry without an externalId
+#### Scenario: Entry without a tenantId
 
-- **WHEN** an entry appears or changes in the file without an `externalId`
-- **THEN** no event is sent, and the entry is still listed by the read API
+- **WHEN** an entry appears or changes in the file without a `tenantId`
+- **THEN** no event is sent, and the entry is still listed by the read API with an empty `externalId`
 
 ### Requirement: Subscriber isolation
 

@@ -64,13 +64,13 @@ func TestLoadEntries(t *testing.T) {
 			},
 		},
 		{
-			name:     "entry without externalId is served with an empty value",
+			name:     "entry without tenantId is served with an empty value",
 			content:  `[{"name": "default", "namespace": "ns"}]`,
 			expected: []*model.Tenant{{Name: "default", Namespace: "ns", Status: model.StatusActive}},
 		},
 		{
 			name:    "entry without name is served as written",
-			content: `[{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}, {"name": "default"}]`,
+			content: `[{"tenantId": "38dd47ab-487f-4521-b74f-795fc41d5de0"}, {"name": "default"}]`,
 			expected: []*model.Tenant{
 				{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Status: model.StatusActive},
 				{Name: "default", Status: model.StatusActive},
@@ -79,8 +79,8 @@ func TestLoadEntries(t *testing.T) {
 		{
 			name: "repeated entries are both served",
 			content: `[
-				{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "first"},
-				{"externalId": "38DD47AB-487F-4521-B74F-795FC41D5DE0", "name": "second"}
+				{"tenantId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "first"},
+				{"tenantId": "38DD47AB-487F-4521-B74F-795FC41D5DE0", "name": "second"}
 			]`,
 			expected: []*model.Tenant{
 				{ExternalID: "38dd47ab-487f-4521-b74f-795fc41d5de0", Name: "first", Status: model.StatusActive},
@@ -131,7 +131,7 @@ func TestStartDeliversTheFileThenEveryChange(t *testing.T) {
 	require.Len(t, initial, 2)
 	assert.Equal(t, "default", initial[0].Name)
 
-	writeFile(t, path, `[{"externalId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}]`)
+	writeFile(t, path, `[{"tenantId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}]`)
 
 	next := receive(t, delivered)
 	require.Len(t, next, 1)
@@ -199,7 +199,7 @@ func TestStartStopsOnCancellation(t *testing.T) {
 	cancel()
 	time.Sleep(50 * time.Millisecond) // let the loop see the cancellation before the change lands
 
-	writeFile(t, path, `[{"externalId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}]`)
+	writeFile(t, path, `[{"tenantId": "6a1f6f0e-4f0e-4b1f-9f2b-0f8f1d3c9a11", "name": "gamma"}]`)
 
 	select {
 	case tenants := <-delivered:
@@ -221,8 +221,8 @@ func receive(t *testing.T, delivered <-chan []*model.Tenant) []*model.Tenant {
 }
 
 const twoTenants = `[
-	{"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-	{"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
+	{"tenantId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+	{"tenantId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe",
 	 "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
 ]`
 

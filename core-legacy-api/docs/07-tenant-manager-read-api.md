@@ -26,7 +26,7 @@ leaves out is served as an empty string.
 
 | Field | Meaning |
 | --- | --- |
-| `externalId` | Tenant identity, the value the other services call their tenant id. Compared ignoring case. |
+| `externalId` | Tenant identity, served from the tenants file's `tenantId` field. The value the other services call their tenant id. Compared ignoring case. |
 | `name` | Tenant name. Served as the file writes it, including empty. |
 | `domainName` | Tenant domain name. Served as the file writes it. |
 | `namespace` | Namespace the tenant runs in. |
@@ -148,17 +148,18 @@ Three behaviours a consumer should know:
 
 ## The tenants file
 
-The file is a JSON array. An entry may carry the four fields of the file format; unknown keys are ignored, and a
-`status` key has no effect.
+The file is a JSON array. An entry may carry the four fields of the file format (`tenantId`, `name`, `domainName` and
+`namespace`); unknown keys are ignored, and a `status` key has no effect. The API serves the entry's `tenantId` as
+`externalId` for compatibility with tenant-manager.
 
 ```json
 [
-  {"externalId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
-  {"externalId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe", "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
+  {"tenantId": "38dd47ab-487f-4521-b74f-795fc41d5de0", "name": "default"},
+  {"tenantId": "1eb04a1e-80da-413a-af2d-628960becca7", "name": "probe", "domainName": "api-spec-probe", "namespace": "junit-in-k8s"}
 ]
 ```
 
-An entry is served as written. A `name` the file leaves out is served as an empty string, and a repeated `externalId`
+An entry is served as written. A `name` the file leaves out is served as an empty string, and a repeated `tenantId`
 is served twice - the lookup endpoints then answer with the last entry that carries it. A repeated `name` or
 `domainName` behaves the same way: both entries are listed, and `?dns=` answers with the last one. Nothing here
 deduplicates, reorders or rejects an entry; the file is served as the deployment writes it.

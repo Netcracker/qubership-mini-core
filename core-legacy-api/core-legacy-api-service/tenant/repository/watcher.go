@@ -21,10 +21,11 @@ type Watcher struct {
 	path string
 }
 
-// entry is the on-disk shape of one tenant. It carries only what the file may define: status is not read from the file,
-// so a stray "status" key there cannot make a tenant look suspended.
+// entry is the on-disk shape of one tenant. It carries only what the file may define: status is not read from the
+// file, so a stray "status" key there cannot make a tenant look suspended. The file's tenantId is served as the API's
+// externalId for compatibility with the existing tenant-manager response contract.
 type entry struct {
-	ExternalID string `json:"externalId"`
+	TenantID   string `json:"tenantId"`
 	Name       string `json:"name"`
 	DomainName string `json:"domainName"`
 	Namespace  string `json:"namespace"`
@@ -59,7 +60,7 @@ func (w *Watcher) Load() ([]*model.Tenant, error) {
 	tenants := make([]*model.Tenant, 0, len(entries))
 	for _, e := range entries {
 		tenants = append(tenants, &model.Tenant{
-			ExternalID: e.ExternalID,
+			ExternalID: e.TenantID,
 			Name:       e.Name,
 			DomainName: e.DomainName,
 			Namespace:  e.Namespace,

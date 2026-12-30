@@ -36,23 +36,24 @@ empty snapshot, log a warning and keep serving requests.
 ### Requirement: Entries are served as written
 
 Every entry of the tenants file SHALL be served, in file order, with no validation, filtering or reordering: an entry
-without a `name`, without an `externalId`, or repeating a value of another entry SHALL still be served. A lookup SHALL
-answer with the last entry that carries the requested value.
+without a `name`, without a `tenantId`, or repeating a value of another entry SHALL still be served. The entry's
+`tenantId` SHALL be served as the response field `externalId`, preserving the existing tenant-manager contract. A
+lookup SHALL answer with the last entry that carries the requested value.
 
 #### Scenario: Entry without name
 
 - **WHEN** an entry has no `name` or an empty one
 - **THEN** that entry is served with an empty `name`
 
-#### Scenario: Entry without externalId
+#### Scenario: Entry without tenantId
 
-- **WHEN** an entry has no `externalId` or an empty one
+- **WHEN** an entry has no `tenantId` or an empty one
 - **THEN** that entry is served with an empty `externalId`
 
-#### Scenario: Duplicate externalId
+#### Scenario: Duplicate tenantId
 
-- **WHEN** two entries carry the same non-empty `externalId`
-- **THEN** both are served and the by-id lookup answers with the last of them
+- **WHEN** two entries carry the same non-empty `tenantId`
+- **THEN** both are served with that value as `externalId` and the by-id lookup answers with the last of them
 
 ### Requirement: Snapshot follows file changes without restart
 
@@ -163,23 +164,23 @@ or when `dns` is absent or empty, the endpoint SHALL answer `404` with an empty 
 
 ### Requirement: Tenant representation
 
-A returned tenant SHALL carry exactly `externalId`, `name`, `domainName`, `namespace` and `status`. `status` SHALL always
-be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a value the tenants file leaves out SHALL
+A returned tenant SHALL carry exactly `externalId` (the entry's `tenantId`), `name`, `domainName`, `namespace` and
+`status`. `status` SHALL always be `ACTIVE`. Every field SHALL be present in the JSON and SHALL never be `null`: a value the tenants file leaves out SHALL
 be served as an empty string.
 
 #### Scenario: Tenant with every field set
 
-- **WHEN** a tenant has `externalId`, `name`, `domainName` and `namespace`
-- **THEN** all five fields appear with `status` equal to `ACTIVE`
+- **WHEN** a tenants file entry has `tenantId`, `name`, `domainName` and `namespace`
+- **THEN** all five fields appear with `externalId` equal to the entry's `tenantId` and `status` equal to `ACTIVE`
 
 #### Scenario: Tenant without domainName and namespace
 
 - **WHEN** a loaded tenant has neither `domainName` nor `namespace`
 - **THEN** both appear as empty strings and the other three fields keep their values
 
-#### Scenario: Tenant without externalId
+#### Scenario: Tenant without tenantId
 
-- **WHEN** a tenant is served without an `externalId`
+- **WHEN** a tenants file entry has no `tenantId`
 - **THEN** `externalId` appears as an empty string and the remaining fields keep their values
 
 #### Scenario: No null in the response
