@@ -55,6 +55,16 @@
         }
       ]
     },
+    "DEPLOYMENT_VERSION": {
+      "$id": "#/properties/DEPLOYMENT_VERSION",
+      "description": "Version recorded on the Core mesh routes, set by the deployment pipeline. Empty is what the runtime registrar sent, because the Deployment does not export deployment.version",
+      "examples": [
+        "v1"
+      ],
+      "internal": false,
+      "title": "The DEPLOYMENT_VERSION schema",
+      "type": "string"
+    },
     "DEPLOYMENT_SESSION_ID": {
       "$id": "#/properties/DEPLOYMENT_SESSION_ID",
       "description": "Unique identifier of deployment session used to track e2e deploy activity",
@@ -447,6 +457,26 @@
       "description": "K8S service type",
       "default": "CLUSTER_IP",
       "internal": true
+    },
+    "SERVICE_MESH_TYPE": {
+      "$id": "#/properties/SERVICE_MESH_TYPE",
+      "type": "string",
+      "title": "The SERVICE_MESH_TYPE schema",
+      "description": "Service mesh type. Use `Core` for Cloud Core Mesh or `Istio` for Istio Ambient Mesh.",
+      "enum": [
+        "Istio",
+        "Core"
+      ],
+      "default": "Core",
+      "internal": true
+    },
+    "DECLARATIVE_TENANT_ENABLED": {
+      "$id": "#/properties/DECLARATIVE_TENANT_ENABLED",
+      "type": "boolean",
+      "title": "The DECLARATIVE_TENANT_ENABLED schema",
+      "description": "Declarative tenant mode. True makes this service the tenant-manager API and publishes its Service and routes; false leaves them to the original tenant-manager and site-management services. A plain boolean, not a string, because the chart templates branch on it.",
+      "default": false,
+      "envSpecific": true
     },
     "HPA_ENABLED": {
       "$id": "#/properties/HPA_ENABLED",

@@ -20,6 +20,10 @@ import (
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/config"
 	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/docs"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/controller"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/repository"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/stomp"
+	"github.com/netcracker/qubership-mini-core/core-legacy-api/core-legacy-api-service/tenant/tenantservice"
 )
 
 var (
@@ -85,6 +89,36 @@ func RunService() {
 
 	readinessService.AddCheck("ConsulCheck", consulService.HealthCheck)
 	registerProbeEndpoints(app, healthService, readinessService)
+
+	if configloader.GetKoanf().Bool("declarative.tenant.enabled") {
+		tenantsFilepath := configloader.GetKoanf().MustString("declarative.tenant.file")
+		tenantService := tenantservice.New(repository.New(tenantsFilepath))
+		stompServer := stomp.New(tenantService)
+
+		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
+		// client that connects right after startup is served real tenants, and every later snapshot travels from the
+		// watcher through the store into the stream. A broken mount stops the process here rather than serving a tenant
+		// list the file contradicts.
+		if err := tenantService.Start(ctx); err != nil {
+			logger.Errorf("Cannot start the tenant store: %v", err)
+			panic(err)
+		}
+
+		tenantController := controller.New(tenantService)
+
+		api := app.Group("/api/v4/tenant-manager")
+		api.Get("/manage/tenants", tenantController.GetTenants)
+		api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
+		api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
+		api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+
+		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
+		// children are both served. A SockJS client asks for /info before it opens the socket; that path comes first,
+		// because Fiber matches in registration order and the wildcard would answer it as a failed upgrade.
+		api.Get("/watch/info", stompServer.Info)
+		api.Get("/watch", stompServer.Handle)
+		api.Get("/watch/*", stompServer.Handle)
+	}
 
 	configController := config.NewConfigPropertiesController(consulService)
 	// swagger

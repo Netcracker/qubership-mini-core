@@ -1,0 +1,29 @@
+{{ if and (not (empty .Values.BASELINE_ORIGIN)) .Values.DECLARATIVE_TENANT_ENABLED }}
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: 'tenant-manager'
+  labels:
+    name: 'tenant-manager'
+    app.kubernetes.io/name: 'tenant-manager'
+    app.kubernetes.io/part-of: 'Cloud-Core'
+    app.kubernetes.io/managed-by: 'saasDeployer'
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+  annotations:
+    helm.sh/hook: "pre-install,pre-upgrade"
+    helm.sh/hook-weight: "-193"
+    helm.sh/hook-delete-policy: "before-hook-creation"
+spec:
+  ports:
+    -   name: web
+        port: 8080
+        targetPort: 8080
+  type: ExternalName
+  sessionAffinity: None
+  {{ if not (empty (.Values.BASELINE_CONTROLLER)) }}
+  externalName: 'tenant-manager.{{ .Values.BASELINE_CONTROLLER }}.svc.cluster.local'
+  {{ else }}
+  externalName: 'tenant-manager.{{ .Values.BASELINE_ORIGIN }}.svc.cluster.local'
+  {{ end }}
+{{ end }}

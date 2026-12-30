@@ -1,0 +1,22 @@
+{{ if and (empty .Values.BASELINE_ORIGIN) .Values.DECLARATIVE_TENANT_ENABLED }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tenant-manager-configs
+  labels:
+    app.kubernetes.io/part-of: Cloud-Core
+    app.kubernetes.io/managed-by: saasDeployer
+    deployment.netcracker.com/sessionId: '{{ .Values.DEPLOYMENT_SESSION_ID }}'
+data:
+  {{ if empty (.Values.TENANT_MANAGER_CONFIGS) }}
+  common-external-routes.json: |-
+    []
+  {{ else }}
+  {{- $config := .Values.TENANT_MANAGER_CONFIGS }}
+  {{- range $key, $value := $config}}
+  {{ $key }}: |
+    {{ $value | toJson }}
+  {{- end }}
+  {{- end }}
+{{ end }}
