@@ -113,6 +113,7 @@ func RunService() {
 		api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
 		api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
 		api.Get("/registration/tenants/:id/name", tenantController.GetTenantNameByExternalID)
+		api.Post("/tenants/default/sync", tenantController.SyncDefault)
 
 		// The clients append "<server>/<session>/websocket" to the URL they are given, so the bare path and its
 		// children are both served. A SockJS client asks for /info before it opens the socket; that path comes first,

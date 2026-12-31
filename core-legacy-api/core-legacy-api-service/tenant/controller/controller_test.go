@@ -97,7 +97,21 @@ func newTestApp(t *testing.T, tenants []*model.Tenant) *fiber.App {
 	api.Get("/manage/tenants/:objectId", controller.GetTenantByExternalID)
 	api.Get("/registration/tenants", controller.FindTenantIDByDNS)
 	api.Get("/registration/tenants/:id/name", controller.GetTenantNameByExternalID)
+	api.Post("/tenants/default/sync", controller.SyncDefault)
 	return app
+}
+
+func TestSyncDefault(t *testing.T) {
+	app := newTestApp(t, nil)
+
+	resp, err := app.Test(httptest.NewRequest(http.MethodPost, "/api/v4/tenant-manager/tenants/default/sync", nil))
+	require.NoError(t, err)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "OK", string(body))
 }
 
 func doGet(t *testing.T, app *fiber.App, target string) (*http.Response, string) {

@@ -25,6 +25,7 @@ func newGuardedTenantApp(tenantStartErr error) *fiber.App {
 	api.Get("/manage/tenants/:objectId", ok)
 	api.Get("/registration/tenants", ok)
 	api.Get("/registration/tenants/:id/name", ok)
+	api.Post("/tenants/default/sync", ok)
 	api.Get("/watch/info", ok)
 	api.Get("/watch", ok)
 	api.Get("/watch/*", ok)
@@ -60,6 +61,19 @@ func TestTenantGuardAnswers500WhenStoreFailedToStart(t *testing.T) {
 			assert.Equal(t, path, payload.Path)
 		})
 	}
+}
+
+func TestTenantGuardAnswers500OnSyncWhenStoreFailedToStart(t *testing.T) {
+	app := newGuardedTenantApp(errors.New("boom"))
+	resp, err := app.Test(httptest.NewRequest(http.MethodPost, "/api/v4/tenant-manager/tenants/default/sync", nil))
+	require.NoError(t, err)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode, string(body))
+
+	var payload config.ErrorResponse
+	require.NoError(t, json.Unmarshal(body, &payload), string(body))
+	assert.Equal(t, http.StatusInternalServerError, payload.Status)
 }
 
 func TestTenantGuardLeavesOtherPathsAlone(t *testing.T) {

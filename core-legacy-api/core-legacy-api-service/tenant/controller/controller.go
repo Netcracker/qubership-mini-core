@@ -141,6 +141,18 @@ func (ctrl *Controller) GetTenantNameByExternalID(c *fiber.Ctx) error {
 	return c.Status(http.StatusOK).SendString(tenant.Name)
 }
 
+// SyncDefault godoc
+// @Summary Trigger a tenant sync
+// @Description Answers the sync trigger tenant-manager's clients send. Nothing is synced: the tenants are declared
+// @Description by the mounted file, so the call only acknowledges with 200.
+// @Tags Tenant Manager
+// @Produce plain
+// @Success 200 {string} string "OK"
+// @Router /api/v4/tenant-manager/tenants/default/sync [post]
+func (ctrl *Controller) SyncDefault(c *fiber.Ctx) error {
+	return c.SendStatus(http.StatusOK)
+}
+
 // sendEmptyNotFound answers 404 with no body at all. SendString is used rather than SendStatus, which would write the
 // status text "Not Found" into the body.
 func sendEmptyNotFound(c *fiber.Ctx) error {
