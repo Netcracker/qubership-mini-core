@@ -97,16 +97,18 @@ func RunService() {
 
 		// This reads the tenants file once, then follows it. The first list is in place before Start returns, so a
 		// client that connects right after startup is served real tenants, and every later snapshot travels from the
-		// watcher through the store into the stream. A broken mount stops the process here rather than serving a tenant
-		// list the file contradicts.
+		// watcher through the store into the stream. A broken mount must not serve a tenant list the file
+		// contradicts, but it must not stop the process either: only tenant-manager answers 500, everything else the
+		// service serves stays up.
+		var tenantStartErr error
 		if err := tenantService.Start(ctx); err != nil {
-			logger.Errorf("Cannot start the tenant store: %v", err)
-			panic(err)
+			logger.Errorf("Cannot start the tenant store, tenant-manager will answer 500: %v", err)
+			tenantStartErr = err
 		}
 
 		tenantController := controller.New(tenantService)
 
-		api := app.Group("/api/v4/tenant-manager")
+		api := app.Group("/api/v4/tenant-manager", tenantGuard(tenantStartErr))
 		api.Get("/manage/tenants", tenantController.GetTenants)
 		api.Get("/manage/tenants/:objectId", tenantController.GetTenantByExternalID)
 		api.Get("/registration/tenants", tenantController.FindTenantIDByDNS)
@@ -154,6 +156,18 @@ func RunService() {
 	registerShutdownHooks()
 
 	server.StartServer(app, "http.server.bind")
+}
+
+// tenantGuard is the middleware of the /api/v4/tenant-manager group. When the tenant store failed to start
+// (tenantStartErr is not nil) every tenant-manager path answers 500 with the service's standard error body, while the
+// rest of the service keeps working.
+func tenantGuard(tenantStartErr error) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		if tenantStartErr != nil {
+			return config.ErrInternalServerError
+		}
+		return c.Next()
+	}
 }
 
 func registerShutdownHooks() {
